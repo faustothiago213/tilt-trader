@@ -50,7 +50,7 @@ def fig_equity(period, d):
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b '%y"))
     else:
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
-    ax.legend(frameon=False, loc="upper left", fontsize=9)
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(0, -0.1), ncol=2, fontsize=9)
     ax.set_title(f"Account equity, {'backtest' if period == 'backtest' else 'forward test'} (end-of-day marks)", loc="left", color=INK, fontsize=11)
     f = os.path.join(FIG, f"equity_{period}.png"); fig.savefig(f); plt.close(fig); return f
 
