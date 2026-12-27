@@ -1,0 +1,7 @@
+period,agent,start,end,net_pnl,avg_net_pnl_per_contract,avg_net_pnl_per_trade,profit_factor,win_pct,loss_pct,peak_to_valley_drawdown,trades,contracts_traded,pct_trades_one_contract,max_contracts_held,contracts_per_session,contracts_per_traded_day,avg_win_per_contract,avg_loss_per_contract,largest_loss_per_contract,daily_pnl_mean,daily_pnl_std,best_day,worst_day,green_days,red_days
+backtest,emotional trader (official run),2024-10-28,2026-04-24,-27912.5,-40.45,-53.27,0.87,69.7,30.3,44875.0,524.0,690.0,68.3,2.0,1.79,2.46,412.17,-835.81,-1612.5,-72.5,1169.17,3462.5,-5475.0,173.0,107.0
+backtest,"disciplined twin (same entry, no emotions)",2024-10-28,2026-04-24,-30925.0,-68.27,-68.27,0.75,39.1,60.9,39612.5,453.0,453.0,100.0,1.0,1.18,1.62,523.66,-447.87,-600.0,-80.32,557.11,1200.0,-1200.0,133.0,129.0
+backtest,"emotional trader, median of 40 runs",2024-10-28,2026-04-24,-29812.5,-43.37,,,,,43793.75,516.0,,,,,,,,,,,,,,
+forward,emotional trader (official run),2026-04-27,2026-10-27,-28212.5,-97.96,-131.22,0.71,67.4,32.6,33812.5,215.0,288.0,66.0,2.0,2.18,2.74,387.72,-835.54,-1506.25,-213.73,1377.15,2387.5,-5425.0,64.0,41.0
+forward,"disciplined twin (same entry, no emotions)",2026-04-27,2026-10-27,-9325.0,-52.09,-52.09,0.81,41.3,58.7,12700.0,179.0,179.0,100.0,1.0,1.36,1.7,521.96,-456.67,-600.0,-70.64,608.73,1200.0,-1200.0,57.0,44.0
+forward,"emotional trader, median of 40 runs",2026-04-27,2026-10-27,-19837.5,-72.66,,,,,25068.75,205.0,,,,,,,,,,,,,,

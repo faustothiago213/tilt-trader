@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tilt Trading Desk</title>
+<meta name="claude:search" content="A replay dashboard of an AI agent that day-trades E-mini S&amp;P 500 futures like an inexperienced trader. Press play to watch its price chart, inner voice, emotion gauges, equity curve against a disciplined twin, the cost of each habit and a trade blotter, for the forward test and the backtest. A trading-desk style simulator and behavioral finance demo.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)} body{margin:0} [hidden]{display:none!important}
+/* Layout: a trading-desk blotter. Transport + KPI tape on top, price + equity charts on the left,
+   the trader's mind (emotions + inner voice) on the right, cost-of-mistakes and trade blotter below. */
+:root {
+  --bg: #e9edf1;          /* cool slate paper */
+  --panel: #f7f9fb;
+  --ink: #17212b;
+  --muted: #5b6977;
+  --line: #cfd7df;
+  --accent: #c46a12;      /* amber: emotion / attention */
+  --gain: #13804f;
+  --loss: #c2362f;
+  --twin: #3c6fb0;        /* the disciplined twin */
+  --chip: #e1e7ed;
+  --f-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10161c; --panel: #172029; --ink: #e3e9ef; --muted: #8d9aa7; --line: #263340;
+  --accent: #f0a04b; --gain: #3ccf8e; --loss: #ff6b5e; --twin: #7aa7e6; --chip: #1f2a35; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10161c; --panel: #172029; --ink: #e3e9ef; --muted: #8d9aa7; --line: #263340;
+  --accent: #f0a04b; --gain: #3ccf8e; --loss: #ff6b5e; --twin: #7aa7e6; --chip: #1f2a35; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 14px 28px }
+.wrap { max-width: 1480px; margin: 0 auto; display: grid; gap: 12px }
+h1, h2 { font-family: var(--f-display); font-weight: 700; margin: 0; letter-spacing: .01em; text-wrap: balance }
+h1 { font-size: 30px; line-height: 1 }
+h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600 }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; min-width: 0 }
+.panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; flex-wrap: wrap }
+.sub { color: var(--muted); font-size: 12px }
+
+/* top bar */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px }
+.brand { display: grid; gap: 2px; margin-right: auto }
+.brand p { margin: 0; color: var(--muted); font-size: 12.5px; max-width: 60ch }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden }
+.seg button { border: 0; border-right: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 11px; font: 600 13px var(--f-body); cursor: pointer }
+.seg button:last-child { border-right: 0 }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel) }
+.btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 11px; border-radius: 5px; font: 600 13px var(--f-body); cursor: pointer }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 74px }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+select { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 8px; border-radius: 5px; font: 13px var(--f-body) }
+.transport { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.scrub { display: flex; gap: 10px; align-items: center; width: 100% }
+.scrub input { flex: 1; accent-color: var(--accent); min-width: 0 }
+.clock { font: 500 13px var(--f-mono); white-space: nowrap }
+.live-dot { display: inline-flex; align-items: center; gap: 6px; font: 600 12px var(--f-body); color: var(--muted); text-transform: uppercase; letter-spacing: .06em }
+.live-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted) }
+.live-dot.on::before { background: var(--loss); box-shadow: 0 0 0 3px color-mix(in srgb, var(--loss) 25%, transparent) }
+
+/* KPI tape */
+.tape { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden }
+.kpi { padding: 9px 12px; border-right: 1px solid var(--line); display: grid; gap: 1px }
+.kpi:last-child { border-right: 0 }
+.kpi span { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted) }
+.kpi b { font: 500 19px var(--f-mono); font-variant-numeric: tabular-nums }
+.pos { color: var(--gain) } .neg { color: var(--loss) }
+
+/* main grid */
+.main { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: 12px }
+.charts { display: grid; gap: 12px; min-width: 0 }
+#price { height: 360px } #equity { height: 210px }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted) }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px }
+
+/* mind */
+.mind { display: grid; gap: 12px; align-content: start; min-width: 0 }
+.mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--chip); font: 600 11.5px var(--f-body); white-space: nowrap }
+.chip.mode-plan { background: color-mix(in srgb, var(--gain) 18%, var(--chip)) }
+.chip.mode-alt { background: color-mix(in srgb, var(--accent) 28%, var(--chip)) }
+.chip.bias { background: color-mix(in srgb, var(--loss) 16%, var(--chip)) }
+.meters { display: grid; gap: 7px }
+.meter { display: grid; grid-template-columns: 92px 1fr 34px; gap: 8px; align-items: center; font-size: 12.5px }
+.meter .bar { height: 9px; background: var(--chip); border-radius: 5px; overflow: hidden }
+.meter .bar i { display: block; height: 100%; width: 0; border-radius: 5px; transition: width .25s ease }
+.meter em { font: normal 12px var(--f-mono); text-align: right; color: var(--muted) }
+.position { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 12px }
+.position div { background: var(--chip); border-radius: 5px; padding: 6px 8px; display: grid }
+.position b { font: 500 15px var(--f-mono) }
+.voice-now { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; font-size: 15.5px; line-height: 1.4; min-height: 3.4em }
+.voice-now small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 4px }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; max-height: 330px; overflow-y: auto }
+.feed li { padding: 7px 0; border-top: 1px solid var(--line); display: grid; gap: 3px; font-size: 13px }
+.feed .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 11.5px }
+.feed .journal { font-style: italic }
+.feed .sys { color: var(--muted) }
+
+/* bottom */
+.bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px }
+.costs { display: grid; gap: 8px }
+.cost { display: grid; grid-template-columns: 150px 1fr 80px; gap: 8px; align-items: center; font-size: 12.5px }
+.cost .track { position: relative; height: 14px; background: var(--chip); border-radius: 3px }
+.cost .track::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); opacity: .5 }
+.cost .track i { position: absolute; top: 0; bottom: 0; border-radius: 3px }
+.cost b { font: 500 12.5px var(--f-mono); text-align: right }
+.gap-note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0 }
+.tablewrap { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px }
+th { text-align: left; font: 600 11px var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap }
+td { padding: 5px 6px; border-bottom: 1px solid var(--line); white-space: nowrap }
+td.num { text-align: right }
+.toast { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--panel); padding: 8px 12px; border-radius: 5px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none }
+.toast.show { opacity: 1 }
+
+@media (max-width: 980px) { .main, .bottom { grid-template-columns: minmax(0, 1fr) } #price { height: 300px } }
+@media (max-width: 520px) { .cost { grid-template-columns: 110px 1fr 66px } .meter { grid-template-columns: 78px 1fr 30px } h1 { font-size: 26px } }
+@media (prefers-reduced-motion: reduce) { .meter .bar i { transition: none } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="top">
+    <div class="brand">
+      <h1>TILT &middot; the trader who makes human mistakes</h1>
+      <p>An AI agent trading E-mini S&amp;P 500 futures (ES) like an inexperienced day trader. It has a simple written plan, then fear, hope and ego get in the way. The blue line is its disciplined twin running the same entry with no emotions.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Period">
+      <button id="p-forward" aria-pressed="true">Forward test &middot; last 6 months</button>
+      <button id="p-backtest" aria-pressed="false">Backtest</button>
+    </div>
+    <span class="live-dot" id="livedot">Replay</span>
+  </section>
+
+  <section class="panel">
+    <div class="transport">
+      <button class="btn primary" id="play">Play</button>
+      <button class="btn" id="stepday" title="Skip to the next session">Next day</button>
+      <button class="btn" id="nextmistake" title="Jump to the next emotional decision">Next mistake</button>
+      <label class="sub" for="speed">Speed</label>
+      <select id="speed">
+        <option value="3">Slow (3 bars/s)</option>
+        <option value="10" selected>Normal (10 bars/s)</option>
+        <option value="40">Fast (40 bars/s)</option>
+        <option value="200">Very fast</option>
+      </select>
+      <span class="clock" id="clock">--</span>
+    </div>
+    <div class="scrub" style="margin-top:8px">
+      <span class="sub num" id="d0"></span>
+      <input type="range" id="scrub" min="0" max="1" value="0" aria-label="Replay position">
+      <span class="sub num" id="d1"></span>
+    </div>
+  </section>
+
+  <section class="tape" aria-label="Account">
+    <div class="kpi"><span>Equity</span><b id="k-eq" class="num">--</b></div>
+    <div class="kpi"><span>Net P&amp;L</span><b id="k-pnl" class="num">--</b></div>
+    <div class="kpi"><span>Today</span><b id="k-day" class="num">--</b></div>
+    <div class="kpi"><span>Unrealized</span><b id="k-upnl" class="num">--</b></div>
+    <div class="kpi"><span>Max drawdown</span><b id="k-dd" class="num">--</b></div>
+    <div class="kpi"><span>Trades &middot; win %</span><b id="k-tr" class="num">--</b></div>
+    <div class="kpi"><span>Twin (plan) P&amp;L</span><b id="k-twin" class="num">--</b></div>
+  </section>
+
+  <section class="main">
+    <div class="charts">
+      <div class="panel">
+        <header><h2>ES &middot; 5-minute &middot; <span id="sessdate">session</span></h2>
+          <div class="legend"><span><i style="background:var(--accent)"></i>VWAP</span><span><i style="background:var(--loss)"></i>Stop</span><span>&#9650;&#9660; entries &middot; &#9679; exits</span></div></header>
+        <div id="price"></div>
+      </div>
+      <div class="panel">
+        <header><h2>Account equity</h2>
+          <div class="legend"><span><i style="background:var(--accent)"></i>Emotional trader</span><span><i style="background:var(--twin)"></i>Disciplined twin (same plan)</span></div></header>
+        <div id="equity"></div>
+      </div>
+    </div>
+
+    <aside class="mind">
+      <div class="panel">
+        <header><h2>Inner voice</h2><span class="chip" id="conf">confidence --</span></header>
+        <div class="voice-now" id="voice">Press Play to watch the trader think.<small>Every entry, stop move, early exit and rationalization appears here as it happens.</small></div>
+      </div>
+      <div class="panel">
+        <header><h2>State of mind</h2><div class="mode"><span class="sub">System</span><span class="chip mode-plan" id="mode">Fade plan</span></div></header>
+        <div class="meters" id="meters"></div>
+        <div class="position" style="margin-top:10px">
+          <div><span class="sub">Position</span><b id="m-pos">flat</b></div>
+          <div><span class="sub">Stop</span><b id="m-stop">--</b></div>
+          <div><span class="sub">Streak</span><b id="m-streak">--</b></div>
+        </div>
+      </div>
+      <div class="panel">
+        <header><h2>Decision log</h2><span class="sub">newest first</span></header>
+        <ul class="feed" id="feed"></ul>
+      </div>
+    </aside>
+  </section>
+
+  <section class="bottom">
+    <div class="panel">
+      <header><h2>What each mistake has cost</h2><span class="sub">vs. the plan, cumulative</span></header>
+      <div class="costs" id="costs"></div>
+      <p class="gap-note" id="gapnote"></p>
+    </div>
+    <div class="panel">
+      <header><h2>Trade blotter</h2><span class="sub">last 14 trades</span></header>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Exit time</th><th>Side</th><th>Qty</th><th class="num">Entry</th><th class="num">Exit</th><th class="num">Net</th><th>Why</th><th>Biases</th></tr></thead>
+        <tbody id="blotter"></tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script>if (!window.LightweightCharts) document.write('<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"><\/script>');</script>
+<script>if (!window.LightweightCharts) document.write('<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"><\/script>');</script>
+<script>
+(() => {
+const LABEL = { loss_aversion: "Lets losers run", disposition: "Cuts winners short", fomo: "Chases (FOMO)", revenge: "Revenge trades",
+  overconfidence: "Overconfidence", strategy_hopping: "Abandons strategy", risk_escalation: "Escalates risk", other: "Risk desk / other" };
+const MODE = { plan: "Fade plan", fader: "Fading moves", scalper: "Scalping", momentum: "Momentum chasing" };
+const KIND = { plan_entry: "Entry", overconf_entry: "Overconfident entry", fomo_entry: "FOMO entry", revenge_entry: "Revenge trade",
+  mode_entry: "Off-plan entry", skip_fear: "Froze", stop_widen: "Moved stop", stop_cancel: "Pulled stop", average_down: "Averaged down",
+  cut_winner: "Cut winner", hold_overnight: "Held overnight", stopped: "Stopped out", plan_exit_win: "Exit", plan_exit_loss: "Exit",
+  came_back: "Loser came back", panic_exit: "Panic exit", risk_desk: "Liquidated", restricted: "Account restricted",
+  mode_switch: "Switched system", target_widen: "Moved target", breakeven_exit: "Hoping for break-even", flip_entry: "Flipped, no signal", size_up: "Sized up", holding_loser: "Holding a loser", holding_winner: "Holding a winner",
+  missed: "Missed move", gap_overnight: "Overnight", rage_quit: "Rage quit" };
+const METERS = [["conf", "Confidence"], ["fear", "Fear"], ["greed", "Greed / FOMO"], ["tilt", "Tilt"], ["hope", "Hope (denial)"], ["stress", "Drawdown stress"]];
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const money = (x, sign = true) => (x == null || isNaN(x)) ? "--" : (sign ? (x >= 0 ? "+" : "-") : (x < 0 ? "-" : "")) + "$" + Math.abs(Math.round(x)).toLocaleString("en-US");
+const cls = (el, x) => { el.classList.toggle("pos", x > 0); el.classList.toggle("neg", x < 0); };
+// ISO with offset -> chart time showing exchange-local (ET) wall clock
+const wall = iso => { const ms = Date.parse(iso); const m = iso.match(/([+-])(\d\d):(\d\d)$/); const off = m ? (m[1] === "-" ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0; return Math.floor(ms / 1000) + off * 60; };
+
+// meters
+$("meters").innerHTML = METERS.map(([k, l]) => `<div class="meter"><span>${l}</span><div class="bar"><i id="mb-${k}"></i></div><em id="mv-${k}">0</em></div>`).join("");
+
+// charts
+const LW = window.LightweightCharts;
+let priceChart, eqChart, candles, vwapS, stopS, eqS, twinS;
+function chartTheme() {
+  return { layout: { background: { color: css("--panel") }, textColor: css("--muted"), fontFamily: "IBM Plex Mono, monospace", fontSize: 11 },
+    grid: { vertLines: { color: css("--line") }, horzLines: { color: css("--line") } },
+    rightPriceScale: { borderColor: css("--line") }, timeScale: { borderColor: css("--line"), timeVisible: true, secondsVisible: false } };
+}
+function buildCharts() {
+  if (!LW) { $("price").textContent = "Chart library failed to load."; return; }
+  priceChart = LW.createChart($("price"), { ...chartTheme(), autoSize: true, crosshair: { mode: 0 } });
+  candles = priceChart.addCandlestickSeries({ upColor: css("--gain"), downColor: css("--loss"), borderVisible: false, wickUpColor: css("--gain"), wickDownColor: css("--loss") });
+  vwapS = priceChart.addLineSeries({ color: css("--accent"), lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+  stopS = priceChart.addLineSeries({ color: css("--loss"), lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+  const th = chartTheme();
+  eqChart = LW.createChart($("equity"), { ...th, timeScale: { ...th.timeScale, minBarSpacing: 0.001 }, autoSize: true, localization: { priceFormatter: v => "$" + Math.round(v).toLocaleString("en-US") } });
+  twinS = eqChart.addLineSeries({ color: css("--twin"), lineWidth: 2, priceLineVisible: false });
+  eqS = eqChart.addAreaSeries({ lineColor: css("--accent"), topColor: "rgba(0,0,0,0)", bottomColor: "rgba(0,0,0,0)", lineWidth: 2, priceLineVisible: false });
+}
+function retheme() {
+  if (!priceChart) return;
+  priceChart.applyOptions(chartTheme()); eqChart.applyOptions(chartTheme());
+  candles.applyOptions({ upColor: css("--gain"), downColor: css("--loss"), wickUpColor: css("--gain"), wickDownColor: css("--loss") });
+  vwapS.applyOptions({ color: css("--accent") }); stopS.applyOptions({ color: css("--loss") });
+  twinS.applyOptions({ color: css("--twin") }); eqS.applyOptions({ lineColor: css("--accent") });
+  renderMarkers();
+}
+buildCharts();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
+new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+// ---------------------------------------------------------------- state
+let D = null, bars = [], events = [], evClose = [], k = -1, ei = 0, playing = false, live = false;
+let S;   // derived replay state
+function reset() {
+  S = { peakEq: D ? D.start_equity : 50000, maxDD: 0, trades: 0, wins: 0, dmg: {}, blotter: [], feed: [], day: null, dayStartEq: null,
+        dayBars: [], dayMarkers: [], stopLine: [], vwap: [], eq: [], twin: [], voice: null, twinPnl: 0, tw: 0 };
+  k = -1; ei = 0;
+  $("feed").innerHTML = ""; $("blotter").innerHTML = "";
+  if (candles) { candles.setData([]); vwapS.setData([]); stopS.setData([]); eqS.setData([]); twinS.setData([]); candles.setMarkers([]); }
+}
+function closeTime(b) { return Date.parse(b.t) + 300000; }
+
+function load(period) {
+  const go = data => {
+    D = data; bars = D.bars; events = D.events;
+    evClose = events.map(e => Date.parse(e.t));
+    $("scrub").max = bars.length - 1;
+    $("d0").textContent = bars[0].t.slice(0, 10); $("d1").textContent = bars[bars.length - 1].t.slice(0, 10);
+    reset(); seek(Math.min(bars.length - 1, firstInterestingBar())); renderAll(true);
+  };
+  if (window.REPLAY && window.REPLAY[period]) return go(window.REPLAY[period]);
+  toast("Loading " + period + " replay…");
+  fetch(`data/${period}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(go)
+    .catch(() => {   // opened from disk (file://): fall back to a script tag
+      const sc = document.createElement("script"); sc.src = `data/${period}.js`;
+      sc.onload = () => window.REPLAY && window.REPLAY[period] ? go(window.REPLAY[period]) : toast("Replay data missing");
+      sc.onerror = () => toast(`No replay data for "${period}". Run scripts/run_all.py first.`);
+      document.body.appendChild(sc);
+    });
+}
+function firstInterestingBar() {   // open on the first session with a trade
+  const e = events.find(e => e.type === "entry"); if (!e) return 0;
+  const d = e.t.slice(0, 10); const i = bars.findIndex(b => b.t.slice(0, 10) === d); return Math.max(0, i - 1);
+}
+
+// apply bar index i (and every event up to its close); `quiet` skips DOM work during fast seeks
+function apply(i, quiet) {
+  const b = bars[i];
+  const day = b.t.slice(0, 10);
+  if (day !== S.day && b.rth) {
+    S.day = day; S.dayBars = []; S.dayMarkers = []; S.stopLine = []; S.vwap = []; S.dayStartEq = b.eq;
+    if (!quiet && candles) { candles.setData([]); vwapS.setData([]); stopS.setData([]); candles.setMarkers([]); }
+  }
+  const t = wall(b.t);
+  const cdl = { time: t, open: b.o, high: b.h, low: b.l, close: b.c };
+  S.dayBars.push(cdl);
+  if (b.vwap != null) S.vwap.push({ time: t, value: b.vwap });
+  if (b.stop != null) S.stopLine.push({ time: t, value: b.stop }); else if (S.stopLine.length && S.stopLine[S.stopLine.length - 1].value != null) S.stopLine.push({ time: t });
+  S.eq.push({ time: t, value: b.eq });
+  if (b.teq != null) { S.twin.push({ time: t, value: b.teq }); S.tw = b.teq; }
+  S.peakEq = Math.max(S.peakEq, b.eq); S.maxDD = Math.max(S.maxDD, S.peakEq - b.eq);
+  S.bar = b;
+  if (!quiet && candles) {
+    candles.update(cdl);
+    if (b.vwap != null) vwapS.update({ time: t, value: b.vwap });
+    if (b.stop != null) stopS.update({ time: t, value: b.stop });
+    eqS.update({ time: t, value: b.eq });
+    if (b.teq != null) twinS.update({ time: t, value: b.teq });
+  }
+  const tc = closeTime(b);
+  let newMarkers = false;
+  while (ei < events.length && evClose[ei] <= tc) { ingest(events[ei], quiet); if (events[ei].type === "entry" || events[ei].type === "exit" || events[ei].type === "add") newMarkers = true; ei++; }
+  if (newMarkers && !quiet) renderMarkers();
+  k = i;
+}
+
+function ingest(e, quiet) {
+  const t = wall(e.t);
+  if (e.type === "entry" || e.type === "add") {
+    const long = e.side > 0;
+    S.dayMarkers.push({ time: snap(t), position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown",
+      color: (e.tags && e.tags.length) ? "--accent" : (long ? "--gain" : "--loss"), text: `${e.type === "add" ? "ADD " : ""}${long ? "B" : "S"}${e.qty}` });
+  } else if (e.type === "exit") {
+    S.trades++; if (e.net > 0) S.wins++;
+    S.dmg = e.damage || S.dmg;
+    S.dayMarkers.push({ time: snap(t), position: e.side > 0 ? "aboveBar" : "belowBar", shape: "circle", color: e.net > 0 ? "--gain" : "--loss", text: money(e.net) });
+    S.blotter.unshift(e); if (S.blotter.length > 14) S.blotter.pop();
+  } else if (e.type === "skipped") {
+    S.dmg = e.damage || S.dmg;
+  }
+  if (e.type === "thought" || e.type === "journal" || e.type === "mode" || e.type === "risk" || e.type === "break" || e.type === "skipped") {
+    if (e.type === "thought") S.voice = e;
+    S.feed.unshift(e); if (S.feed.length > 80) S.feed.pop();
+    if (!quiet) prependFeed(e);
+  }
+}
+function snap(t) { // markers must sit on a bar time
+  const db = S.dayBars; if (!db.length) return t;
+  let best = db[db.length - 1].time; for (let j = db.length - 1; j >= 0 && db[j].time >= t - 300; j--) best = db[j].time;
+  return Math.min(best, db[db.length - 1].time);
+}
+function renderMarkers() {
+  if (!candles) return;
+  const ms = S.dayMarkers.map(m => ({ ...m, color: css(m.color) })).sort((a, b) => a.time - b.time);
+  candles.setMarkers(ms);
+}
+
+function feedItem(e) {
+  const li = document.createElement("li");
+  const time = e.t.slice(5, 16).replace("T", " ");
+  if (e.type === "thought") {
+    const tags = (e.tags || []).map(x => `<span class="chip bias">${LABEL[x] || x}</span>`).join("");
+    li.innerHTML = `<div class="meta"><span class="num">${time}</span><span class="chip">${KIND[e.kind] || e.kind}</span>${tags}<span>conf ${e.confidence}%</span></div><div>${esc(e.text)}</div>`;
+  } else if (e.type === "journal") {
+    li.innerHTML = `<div class="meta"><span class="num">${e.date}</span><span class="chip">Journal</span><span class="${e.pnl >= 0 ? "pos" : "neg"} num">${money(e.pnl)}</span></div><div class="journal">"${esc(e.text)}"</div>`;
+  } else if (e.type === "skipped") {
+    li.innerHTML = `<div class="meta"><span class="num">${time}</span><span class="chip bias">Skipped plan trade</span></div><div class="sys">Plan signal ignored (${e.reason}). The plan's trade made <span class="num ${e.missed >= 0 ? "pos" : "neg"}">${money(e.missed)}</span>.</div>`;
+  } else if (e.type === "mode") {
+    li.innerHTML = `<div class="meta"><span class="num">${time}</span><span class="chip mode-alt">System change</span></div><div class="sys">${MODE[e.old] || e.old} &rarr; ${MODE[e.new] || e.new}</div>`;
+  } else if (e.type === "risk") {
+    li.innerHTML = `<div class="meta"><span class="num">${time}</span><span class="chip bias">Risk desk</span></div><div class="sys">${esc(e.text)} (equity ${money(e.equity, false)})</div>`;
+  } else if (e.type === "break") {
+    li.innerHTML = `<div class="meta"><span class="num">${time}</span><span class="chip">Break</span></div><div class="sys">Walked away for ${e.days} session(s).</div>`;
+  }
+  return li;
+}
+function prependFeed(e) { const f = $("feed"); f.prepend(feedItem(e)); while (f.children.length > 80) f.lastChild.remove(); }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------------------------------------------------------------- render
+function renderAll(full) {
+  const b = S.bar; if (!b) return;
+  if (full && candles) {
+    candles.setData(S.dayBars); vwapS.setData(S.vwap); stopS.setData(S.stopLine); eqS.setData(S.eq); twinS.setData(S.twin);
+    renderMarkers(); eqChart.timeScale().fitContent(); priceChart.timeScale().fitContent();
+    const f = $("feed"); f.innerHTML = ""; S.feed.forEach(e => f.appendChild(feedItem(e)));
+  }
+  if (priceChart) { priceChart.timeScale().fitContent(); eqChart.timeScale().fitContent(); }
+  const start = D.start_equity;
+  $("k-eq").textContent = money(b.eq, false);
+  const pnl = b.eq - start; $("k-pnl").textContent = money(pnl); cls($("k-pnl"), pnl);
+  const day = b.eq - (S.dayStartEq ?? b.eq); $("k-day").textContent = money(day); cls($("k-day"), day);
+  $("k-upnl").textContent = money(b.upnl); cls($("k-upnl"), b.upnl);
+  $("k-dd").textContent = money(-S.maxDD); cls($("k-dd"), -S.maxDD);
+  $("k-tr").textContent = `${S.trades} · ${S.trades ? Math.round(100 * S.wins / S.trades) : 0}%`;
+  const tp = (S.tw || start) - start; $("k-twin").textContent = money(tp); cls($("k-twin"), tp);
+  $("clock").textContent = b.t.slice(0, 16).replace("T", " ") + " ET";
+  $("sessdate").textContent = S.day || b.t.slice(0, 10);
+  $("scrub").value = k;
+  // mind
+  METERS.forEach(([key]) => { const v = b[key] || 0; const bar = $("mb-" + key); bar.style.width = (100 * v).toFixed(0) + "%";
+    bar.style.background = key === "conf" ? css("--twin") : (v > 0.6 ? css("--loss") : css("--accent")); $("mv-" + key).textContent = (100 * v).toFixed(0); });
+  const mode = $("mode"); mode.textContent = MODE[b.mode] || b.mode; mode.className = "chip " + (b.mode === "plan" ? "mode-plan" : "mode-alt");
+  $("m-pos").textContent = b.pos ? `${b.pos > 0 ? "Long" : "Short"} ${Math.abs(b.pos)}` : "flat";
+  $("m-stop").textContent = b.pos ? (b.stop != null ? b.stop.toFixed(2) : "NONE") : "--";
+  const v = S.voice;
+  $("m-streak").textContent = v && v.emotions ? (v.emotions.win_streak ? `${v.emotions.win_streak}W` : v.emotions.loss_streak ? `${v.emotions.loss_streak}L` : "0") : "--";
+  if (v) {
+    $("voice").innerHTML = `${esc(v.text)}<small>${v.t.slice(0, 16).replace("T", " ")} · ${KIND[v.kind] || v.kind}${(v.tags || []).length ? " · " + v.tags.map(x => LABEL[x] || x).join(", ") : ""}</small>`;
+    $("conf").textContent = `confidence ${v.confidence}%`;
+  }
+  renderCosts(); renderBlotter();
+}
+function renderCosts() {
+  const keys = ["disposition", "loss_aversion", "fomo", "revenge", "overconfidence", "strategy_hopping", "risk_escalation", "other"];
+  const vals = keys.map(x => S.dmg[x] || 0);
+  const m = Math.max(500, ...vals.map(Math.abs));
+  $("costs").innerHTML = keys.map((x, j) => { const v = vals[j]; const w = 50 * Math.abs(v) / m;
+    const style = v < 0 ? `right:50%;width:${w}%;background:var(--loss)` : `left:50%;width:${w}%;background:var(--gain)`;
+    return `<div class="cost"><span>${LABEL[x]}</span><div class="track"><i style="${style}"></i></div><b class="${v < 0 ? "neg" : v > 0 ? "pos" : ""}">${money(v)}</b></div>`; }).join("");
+  const me = (S.bar.eq - D.start_equity), tw = (S.tw || D.start_equity) - D.start_equity;
+  $("gapnote").innerHTML = `Red = money a habit cost compared with following the plan. Green = times the habit happened to pay, which is how habits like these get reinforced. Gap to the twin right now: <b class="num ${me - tw >= 0 ? "pos" : "neg"}">${money(me - tw)}</b>.`;
+}
+function renderBlotter() {
+  $("blotter").innerHTML = S.blotter.map(e => `<tr><td class="num">${e.t.slice(5, 16).replace("T", " ")}</td><td>${e.side > 0 ? "Long" : "Short"}</td><td class="num">${e.qty}</td>
+    <td class="num">${e.entry != null ? e.entry.toFixed(2) : "--"}</td><td class="num">${e.price.toFixed(2)}</td><td class="num ${e.net >= 0 ? "pos" : "neg"}">${money(e.net)}</td>
+    <td>${({ stop: "stop", eod: "close", cut_winner: "cut early", risk_desk: "liquidated", target: "target", panic: "panic", end_of_data: "end" })[e.reason] || e.reason} · ${e.origin.replace("mode:", "")}</td>
+    <td>${(e.tags || []).map(x => `<span class="chip bias">${LABEL[x] || x}</span>`).join(" ")}</td></tr>`).join("");
+}
+
+// ---------------------------------------------------------------- transport
+function seek(target) {
+  target = Math.max(0, Math.min(bars.length - 1, target));
+  if (target < k) reset();
+  for (let i = k + 1; i <= target; i++) apply(i, true);
+  renderAll(true);
+}
+let acc = 0, last = 0;
+function loop(ts) {
+  if (!playing) return;
+  const dt = last ? (ts - last) / 1000 : 0; last = ts;
+  acc += dt * +$("speed").value;
+  let n = Math.floor(acc); acc -= n;
+  if (n > 0) {
+    const quiet = n > 6;
+    for (let j = 0; j < n && k < bars.length - 1; j++) apply(k + 1, quiet && j < n - 1);
+    renderAll(quiet);
+    if (k >= bars.length - 1 && !live) { setPlaying(false); toast("End of replay"); }
+  }
+  requestAnimationFrame(loop);
+}
+function setPlaying(p) { playing = p; $("play").textContent = p ? "Pause" : "Play"; if (p) { last = 0; requestAnimationFrame(loop); } }
+$("play").onclick = () => setPlaying(!playing);
+$("scrub").oninput = e => seek(+e.target.value);
+$("stepday").onclick = () => { const d = bars[Math.max(k, 0)].t.slice(0, 10); let i = k + 1; while (i < bars.length && (bars[i].t.slice(0, 10) === d || !bars[i].rth)) i++; seek(i); };
+$("nextmistake").onclick = () => {
+  const tNow = k >= 0 ? closeTime(bars[k]) : 0;
+  const j = events.findIndex((e, idx) => idx >= ei && evClose[idx] > tNow && e.type === "thought" && (e.tags || []).length);
+  if (j < 0) return toast("No more emotional decisions in this period");
+  const tc = evClose[j]; let i = k + 1; while (i < bars.length - 1 && closeTime(bars[i]) < tc) i++;
+  setPlaying(false); seek(i); toast(KIND[events[j].kind] || "Mistake");
+};
+function setPeriod(p) {
+  setPlaying(false);
+  $("p-forward").setAttribute("aria-pressed", p === "forward"); $("p-backtest").setAttribute("aria-pressed", p === "backtest");
+  try { localStorage.setItem("tilt-period", p); } catch (e) {}
+  load(p);
+}
+$("p-forward").onclick = () => setPeriod("forward");
+$("p-backtest").onclick = () => setPeriod("backtest");
+let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 1800); }
+document.addEventListener("keydown", e => { if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); setPlaying(!playing); } if (e.key === "m") $("nextmistake").click(); if (e.key === "n") $("stepday").click(); });
+
+// ---------------------------------------------------------------- live mode (served by scripts/serve_live.py)
+function connectLive(url) {
+  live = true; $("livedot").textContent = "Connecting";
+  const ws = new WebSocket(url);
+  ws.onopen = () => { $("livedot").textContent = "Live"; $("livedot").classList.add("on"); };
+  ws.onclose = () => { $("livedot").textContent = "Disconnected"; $("livedot").classList.remove("on"); };
+  ws.onmessage = msg => {
+    const m = JSON.parse(msg.data);
+    if (m.type === "init") { D = { start_equity: m.start_equity, bars: [], events: [] }; bars = D.bars; events = D.events; evClose = []; reset(); $("d0").textContent = m.start || ""; }
+    else if (m.type === "bar") { bars.push(m.bar); $("scrub").max = bars.length - 1; $("d1").textContent = m.bar.t.slice(0, 10); apply(bars.length - 1, false); renderAll(false); }
+    else if (m.type === "event") { events.push(m.event); evClose.push(Date.parse(m.event.t)); }
+  };
+}
+const params = new URLSearchParams(location.search);
+const wsParam = params.get("ws") || window.LIVE_WS;
+if (wsParam) { $("p-forward").parentElement.hidden = true;
+  connectLive(wsParam === "auto" ? (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" : wsParam); }
+else { let p = "forward"; try { p = localStorage.getItem("tilt-period") || p; } catch (e) {} setPeriod(p); }
+})();
+</script>
+</body>
+</html>
