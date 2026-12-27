@@ -1,7 +1,7 @@
 """Live demo server: streams the emotional trader's decisions to the dashboard over a WebSocket.
 
     # replay the provided data as if it were live (60x real time) and open http://localhost:8000
-    python scripts/serve_live.py --feed replay --start 2026-04-27 --speed 60
+    python scripts/serve_live.py --feed replay --start 2026-06-26 --speed 60
 
     # bridge the trading platform: send JSON lines of trades/1s bars to a TCP port
     python scripts/serve_live.py --feed jsonl --address 127.0.0.1:9100
@@ -23,11 +23,12 @@ from trader.config import AgentConfig
 from trader.feeds import ReplayFeed, JsonLinesFeed, DatabentoLiveFeed
 from trader.live import LiveRunner, history_before
 from trader.narrator import Narrator
+from trader.config import FORWARD_START
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 ap = argparse.ArgumentParser()
 ap.add_argument("--feed", choices=["replay", "jsonl", "databento"], default="replay")
-ap.add_argument("--start", default="2026-04-27", help="replay start date / history cut-off (ET)")
+ap.add_argument("--start", default=FORWARD_START, help="replay start date / history cut-off (ET); default: the forward test start")
 ap.add_argument("--speed", type=float, default=60.0, help="replay speed multiplier")
 ap.add_argument("--address", help="host:port for --feed jsonl (default: stdin)")
 ap.add_argument("--seed", type=int, default=json.load(open(os.path.join(ROOT, "reports", "calibration.json")))["seed"]

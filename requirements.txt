@@ -6,6 +6,6 @@ markdown>=3.5
 fastapi>=0.110
 uvicorn>=0.29
 pytest>=8
+databento>=0.40  # scripts/build_data.py reads Serac's Databento file; also --feed databento
 # optional
 # anthropic      # --claude narration
-# databento      # --feed databento

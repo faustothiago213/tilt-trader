@@ -13,28 +13,32 @@ OPTION 1 - just look at the results (no install, no server)
   3. Press "Play". Use "Next mistake" to jump to each emotional decision,
      "Backtest" to switch periods, and the speed menu to go faster.
 
-OPTION 2 - re-run the whole test yourself (about 15 minutes)
-  You need: Python 3.11+ (python.org), the PDF files the firm gave you,
-  and "pdftotext":  Mac: brew install poppler    Windows: install "poppler for Windows"
-  and add its bin folder to PATH.
+OPTION 2 - re-run the whole test yourself
+  You need: Python 3.11+ (python.org), Serac's 7-year Databento file
+  (glbx-mdp3-20191226-20261225.ohlcv-1s.dbn.zst) and about 6 GB of free disk.
 
   1. Open a terminal (Mac: Terminal; Windows: PowerShell) inside this folder.
   2. Install the Python packages:
          pip install -r requirements.txt
-  3. Make the folder data/raw/uploads and copy ALL the ES PDF files into it.
-  4. Convert the PDFs to data (about 4 minutes):
-         python scripts/extract_pdfs.py
-  5. Pick the official seed from the backtest period only:
+  3. Build the continuous front-month series from the Databento file (about 2 minutes):
+         python scripts/build_data.py --dbn path/to/glbx-mdp3-20191226-20261225.ohlcv-1s.dbn.zst
+     Optional: add --check path/to/ES_continuous_1s.parquet to compare it row by row
+     with Serac's cleaned continuous file.
+  4. Pick the official seed from the backtest period only:
          python scripts/calibrate.py
-  6. Run the backtest + 6-month forward test + Monte Carlo + per-bias ablation:
+  5. Run the backtest + 6-month forward test + 40 runs + per-habit ablation:
          python scripts/run_all.py
      The numbers print on screen and are saved in reports/results.json;
      every trade is in reports/trades_forward_emotional.csv.
-  7. Rebuild the report:   python scripts/make_report.py
+  6. Run every six-month period of the 7 years:
+         python scripts/run_history.py
+  7. Rebuild the report and the files for Serac:
+         python scripts/make_report.py
+         python scripts/make_submission.py
   8. Open dashboard/index.html again to replay your own run.
 
 OPTION 3 - live demo (the agent trading as data streams in)
   After option 2:
-         python scripts/serve_live.py --feed replay --start 2026-04-27 --speed 60
+         python scripts/serve_live.py --feed replay --start 2026-06-26 --speed 60
   Leave that window open, then open http://localhost:8000 in your browser.
   ("Can't connect" means this command isn't running on the same computer.)

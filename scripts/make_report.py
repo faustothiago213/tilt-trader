@@ -4,7 +4,6 @@ Run after scripts/run_all.py.
 """
 import os, sys, json, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
@@ -12,20 +11,22 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 
 from trader.config import AgentConfig, BiasConfig, BIAS_LABELS
-from trader.data import load_market
-from trader.engine import Simulation
-from trader.metrics import summarize
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FIG = os.path.join(ROOT, "reports", "figures")
 os.makedirs(FIG, exist_ok=True)
 R = json.load(open(os.path.join(ROOT, "reports", "results.json")))
 CAL = json.load(open(os.path.join(ROOT, "reports", "calibration.json")))
+H = json.load(open(os.path.join(ROOT, "reports", "history.json")))
+DATA = json.load(open(os.path.join(ROOT, "data", "processed", "data_summary.json")))
+DEG = json.load(open(os.path.join(ROOT, "reports", "degraded_dates_check.json")))
 EMO, TWIN, INK, MUTED, GRID, LOSS, GAIN = "#c46a12", "#3c6fb0", "#17212b", "#5b6977", "#dde3e9", "#c2362f", "#13804f"
 plt.rcParams.update({"font.family": "Inter", "font.size": 10, "axes.edgecolor": GRID, "axes.labelcolor": MUTED,
                      "xtick.color": MUTED, "ytick.color": MUTED, "axes.grid": True, "grid.color": GRID, "grid.linewidth": .6,
                      "axes.spines.top": False, "axes.spines.right": False, "figure.dpi": 160, "savefig.bbox": "tight"})
 money = lambda x: "$0" if abs(x) < 0.5 else ("+" if x >= 0 else "-") + f"${abs(x):,.0f}"
+money2 = lambda x: ("+" if x >= 0 else "-") + f"${abs(x):,.2f}"
+day = lambda d: f"{pd.Timestamp(d):%B} {pd.Timestamp(d).day}, {pd.Timestamp(d).year}"
 ACTIVE = BiasConfig().active()
 
 
@@ -33,16 +34,34 @@ def load_replay(period):
     return json.load(open(os.path.join(ROOT, "dashboard", "data", f"{period}.json")))
 
 
+def _spread_labels(items, gap):
+    """items: [(y, text)] -> same with y nudged apart by at least `gap` (data units) so end labels don't overlap."""
+    items = sorted(items)
+    for k in range(1, len(items)):
+        if items[k][0] - items[k - 1][0] < gap:
+            items[k] = (items[k - 1][0] + gap, items[k][1])
+    return items
+
+
 def fig_equity(period, d):
     b = pd.DataFrame(d["bars"])
     b["t"] = pd.to_datetime(b.t, utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None)
     b = b.groupby(b.t.dt.date).last()           # end-of-day marks
     x = pd.to_datetime(b.index)
-    fig, ax = plt.subplots(figsize=(9, 3.4))
-    ax.plot(x, b.teq, color=TWIN, lw=2, label="Disciplined twin (same plan, no emotions)")
-    ax.plot(x, b["eq"], color=EMO, lw=2, label="Emotional trader")
-    for y, c, name in ((b.teq.iloc[-1], TWIN, "Twin"), (b["eq"].iloc[-1], EMO, "Emotional")):
-        ax.annotate(f"{name} {money(y - 50000)}", (x[-1], y), xytext=(6, 0), textcoords="offset points", color=INK, va="center", fontsize=9)
+    mc = pd.read_csv(os.path.join(ROOT, "reports", f"monte_carlo_equity_{period}.csv"), index_col="date")
+    xm = pd.to_datetime(mc.index)
+    fig, ax = plt.subplots(figsize=(9, 3.6))
+    for c in mc.columns:
+        ax.plot(xm, mc[c], color=EMO, alpha=.13, lw=.8)
+    ax.plot([], [], color=EMO, alpha=.35, lw=2, label="40 runs of the same agent")
+    ax.plot(x, b.teq, color=TWIN, lw=2, label="Disciplined twin (same entries, no emotions)")
+    ax.plot(x, b["eq"], color=EMO, lw=2.2, label=f"Official run (seed {d['seed']})")
+    med = float(mc.iloc[-1].median())
+    ends = [(b.teq.iloc[-1], f"Twin {money(b.teq.iloc[-1] - 50000)}"), (b["eq"].iloc[-1], f"Official {money(b['eq'].iloc[-1] - 50000)}"),
+            (med, f"Median of 40 {money(med - 50000)}")]
+    lo, hi = min(mc.min().min(), b.teq.min(), b["eq"].min()), max(mc.max().max(), b.teq.max(), b["eq"].max())
+    for y, text in _spread_labels(ends, 0.055 * (hi - lo)):
+        ax.annotate(text, (x[-1], y), xytext=(6, 0), textcoords="offset points", color=INK, va="center", fontsize=9)
     ax.axhline(50000, color=MUTED, lw=.8, ls=(0, (3, 3)))
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v/1000:.0f}k"))
     if period == "backtest":
@@ -50,7 +69,7 @@ def fig_equity(period, d):
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b '%y"))
     else:
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
-    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(0, -0.1), ncol=2, fontsize=9)
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(0, -0.1), ncol=3, fontsize=9)
     ax.set_title(f"Account equity, {'backtest' if period == 'backtest' else 'forward test'} (end-of-day marks)", loc="left", color=INK, fontsize=11)
     f = os.path.join(FIG, f"equity_{period}.png"); fig.savefig(f); plt.close(fig); return f
 
@@ -99,28 +118,57 @@ def fig_ablation():
     f = os.path.join(FIG, "ablation.png"); fig.savefig(f); plt.close(fig); return f
 
 
-_M = None
-def _init():
-    global _M
-    _M = load_market(start=R["forward_start"])
-
-def _seed(s):
-    return summarize(Simulation(_M, AgentConfig(bias=BiasConfig(), seed=s), record=False).run())["net_pnl"]
-
-
 def fig_mc():
-    with ProcessPoolExecutor(4, initializer=_init) as ex:
-        pnl = list(ex.map(_seed, range(40)))
+    runs = pd.read_csv(os.path.join(ROOT, "reports", "monte_carlo_forward.csv"))
     fig, ax = plt.subplots(figsize=(9, 2.9))
-    ax.hist(pnl, bins=16, color=EMO, alpha=.85, edgecolor="white", linewidth=2)
-    tw = R["periods"]["forward"]["twin"]["net_pnl"]; off = R["periods"]["forward"]["emotional"]["net_pnl"]
-    for x, c, lab in ((tw, TWIN, f"Twin {money(tw)}"), (off, INK, f"Official seed {money(off)}")):
-        ax.axvline(x, color=c, lw=2)
-        ax.annotate(lab, (x, ax.get_ylim()[1] * .92), xytext=(5, 0), textcoords="offset points", color=INK, fontsize=9)
-    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v/1000:.0f}k"))
-    ax.set_ylabel("seeds"); ax.grid(axis="x", visible=False)
-    ax.set_title("Forward-test net P&L across 40 random seeds of the same character", loc="left", color=INK, fontsize=11)
-    f = os.path.join(FIG, "mc_forward.png"); fig.savefig(f); plt.close(fig); return f, pnl
+    ax.hist(runs.avg_per_contract, bins=14, color=EMO, alpha=.85, edgecolor="white", linewidth=2)
+    tw = R["periods"]["forward"]["twin"]["avg_per_contract"]; off = R["periods"]["forward"]["emotional"]["avg_per_contract"]
+    avg = runs.avg_per_contract.mean()
+    top = ax.get_ylim()[1]
+    for x, c, ls, lab, yy in ((avg, INK, "-", f"Average of 40 {money(avg)}", .92), (off, INK, (0, (2, 2)), f"Official run {money(off)}", .72),
+                              (tw, TWIN, "-", f"Twin {money(tw)}", .52)):
+        ax.axvline(x, color=c, lw=1.8, ls=ls)
+        ax.annotate(lab, (x, top * yy), xytext=(5, 0), textcoords="offset points", color=INK, fontsize=9)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
+    ax.set_ylabel("runs"); ax.grid(axis="x", visible=False)
+    ax.set_title("Forward test: average net P&L per contract in 40 runs of the same agent", loc="left", color=INK, fontsize=11)
+    f = os.path.join(FIG, "mc_forward.png"); fig.savefig(f); plt.close(fig); return f
+
+
+def half_label(p):
+    s = pd.Timestamp(p["start"])
+    return f"H1 '{(s.year + 1) % 100:02d}" if s.month == 12 else f"H2 '{s.year % 100:02d}"
+
+
+def fig_history():
+    ps = H["periods"]
+    x = np.arange(len(ps))
+    mean = np.array([p["runs"]["per_contract_mean"] for p in ps])
+    lo = np.array([p["runs"]["per_contract_p10"] for p in ps]); hi = np.array([p["runs"]["per_contract_p90"] for p in ps])
+    fig, ax = plt.subplots(figsize=(9, 3.7))
+    groups = [("Never seen before", [i for i, p in enumerate(ps) if p["data"] == "new"], "#eef1f4"),
+              ("Backtest", [i for i, p in enumerate(ps) if p["data"] == "backtest"], "#e8eff8"),
+              ("Forward", [i for i, p in enumerate(ps) if p["data"] == "forward test"], "#fbeee0")]
+    ymax = max(hi.max(), max(p["official"]["avg_per_contract"] for p in ps)) + 25
+    for name, idx, color in groups:
+        if idx:
+            ax.axvspan(min(idx) - .5, max(idx) + .5, color=color, zorder=0, lw=0)
+            ax.text((min(idx) + max(idx)) / 2, ymax, name, ha="center", va="bottom", color=MUTED, fontsize=8.5)
+    ax.bar(x, mean, width=.6, color=EMO, alpha=.9, zorder=2, label="Average of 40 runs")
+    ax.errorbar(x, mean, yerr=[mean - lo, hi - mean], fmt="none", ecolor=MUTED, elinewidth=1, capsize=2.5, zorder=3, label="10th to 90th percentile")
+    ax.scatter(x, [p["official"]["avg_per_contract"] for p in ps], color=INK, s=16, zorder=4, label=f"Official run (seed {H['official_seed']})")
+    ax.scatter(x, [p["twin"]["avg_per_contract"] for p in ps], marker="D", color=TWIN, s=14, zorder=4, label="Disciplined twin")
+    ax.axhline(0, color=MUTED, lw=.8)
+    ax.axhline(-100, color=LOSS, lw=.9, ls=(0, (3, 3)))
+    ax.annotate("-$100", (len(ps) - .45, -100), xytext=(2, 0), textcoords="offset points", color=LOSS, va="center", fontsize=8.5)
+    ax.set_xticks(x, [half_label(p) for p in ps], fontsize=8.5)
+    ax.set_xlim(-.6, len(ps) - .4)
+    ax.set_ylim(top=ymax + 22)
+    ax.grid(axis="x", visible=False)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(0, -0.1), ncol=4, fontsize=9)
+    ax.set_title("Average net P&L per contract in each six-month period (a fresh $50,000 account each)", loc="left", color=INK, fontsize=11)
+    f = os.path.join(FIG, "history.png"); fig.savefig(f); plt.close(fig); return f
 
 
 def fig_emotions(d):
@@ -139,7 +187,7 @@ def fig_emotions(d):
     f = os.path.join(FIG, "emotions_forward.png"); fig.savefig(f); plt.close(fig); return f
 
 
-def worst_week_excerpt(d, n=34):
+def worst_week_excerpt(d, n=28):
     days = pd.DataFrame(d["days"])
     days["w"] = days.pnl.rolling(5).sum()
     end = days.w.idxmin(); start = max(0, end - 4)
@@ -171,11 +219,19 @@ def compliance(d):
 
 def main():
     fwd, bt = load_replay("forward"), load_replay("backtest")
-    figs = dict(eq_f=fig_equity("forward", fwd), eq_b=fig_equity("backtest", bt), dmg=fig_damage(), abl=fig_ablation(), emo=fig_emotions(fwd))
-    figs["mc"], mc_pnl = fig_mc()
+    figs = dict(eq_f=fig_equity("forward", fwd), eq_b=fig_equity("backtest", bt), dmg=fig_damage(), abl=fig_ablation(),
+                emo=fig_emotions(fwd), mc=fig_mc(), hist=fig_history())
     P = R["periods"]; F, B = P["forward"], P["backtest"]
     fe, ft, be, bt_ = F["emotional"], F["twin"], B["emotional"], B["twin"]
     mcf, mcb = F["monte_carlo"], B["monte_carlo"]
+    avg = lambda mc: {k: v["mean"] for k, v in mc.items() if isinstance(v, dict) and "mean" in v}
+    fa, ba = avg(mcf), avg(mcb)
+    for a, per in ((fa, "forward"), (ba, "backtest")):
+        mc_csv = pd.read_csv(os.path.join(ROOT, "reports", f"monte_carlo_{per}.csv"))
+        a.update({k: float(mc_csv[k].mean()) for k in a if k in mc_csv})
+    t_f = pd.read_csv(os.path.join(ROOT, "reports", "trades_forward_emotional.csv"))
+    pr = -t_f.loc[t_f.reason == "panic", "r"]
+    pain_txt = f"{pr.min():.1f}-{pr.max():.1f}x in the forward test, {pr.median():.1f}x typical"
     d0, d1, wk, excerpt = worst_week_excerpt(fwd)
     okf, nf = compliance(fwd); okb, nb = compliance(bt)
     rel = lambda f: os.path.relpath(f, os.path.join(ROOT, "reports"))
@@ -183,11 +239,11 @@ def main():
             "Contracts / traded day", "Trades with 1 contract", "Daily P&L mean", "Daily P&L std"]
 
     def row(name, s):
-        return [name, money(s["net_pnl"]), money(s["avg_per_contract"]), s["profit_factor"], f"{100*s['win_rate']:.1f}%", f"${s['max_drawdown']:,.0f}",
+        return [name, money(s["net_pnl"]), money2(s["avg_per_contract"]), f"{s['profit_factor']:.2f}", f"{100*s['win_rate']:.1f}%", f"${s['max_drawdown']:,.0f}",
                 f"{s['contracts_per_day']:.2f}", f"{s['contracts_per_traded_day']:.2f}", f"{s['pct_trades_one_contract']:.0f}%",
                 money(s["daily_pnl_mean"]), f"${s['daily_pnl_std']:,.0f}"]
     MECH = {
-        "loss_aversion": "When price touches its stop it usually drags it another 1R on the spot, as often as it likes; it pulls stops, averages down into the loser (the usual reason for a 2nd contract), holds losers overnight, then dumps the trade at its pain point (1.8-3.4x the planned risk)",
+        "loss_aversion": "When price touches its stop it usually drags it another 1R on the spot, as often as it likes; it pulls stops, averages down into the loser (the usual reason for a 2nd contract), holds losers overnight, then dumps the trade at its pain point (set at 1.8-3.4x the planned risk, lower when afraid)",
         "disposition": "Once a trade is +0.25R it grabs the profit early, more often when afraid, after losses, or when the trade gives back gains",
         "revenge": "Right after a loss it trades again with no setup, sometimes doubled; after a pain exit it usually jumps the other way",
         "overconfidence": "After a winning streak it takes an extra trade, sometimes adds a contract, and near the target it pushes the target further away",
@@ -198,37 +254,62 @@ def main():
         f"{money(-B['ablation'][k]['cost'])} / {money(-F['ablation'][k]['cost'])} |" for k in ACTIVE)
     costly = ", ".join(f"{BIAS_LABELS[k]} ({money(-F['ablation'][k]['cost'])})" for k in ACTIVE if F["ablation"][k]["cost"] > 0) or "none"
     paid = ", ".join(f"{BIAS_LABELS[k]} ({money(-F['ablation'][k]['cost'])})" for k in ACTIVE if F["ablation"][k]["cost"] <= 0) or "none"
+    HA, HN = H["all_periods"], H["new_data"]
+    emo_total = sum(p["runs"]["net_mean"] for p in H["periods"]); twin_total = sum(p["twin"]["net_pnl"] for p in H["periods"])
+    DL = {"new": "New", "partly new": "Partly new", "first file": "First file", "backtest": "Backtest", "forward test": "Forward test"}
+    hist_rows = [[f"{pd.Timestamp(p['start']):%b %Y} to {pd.Timestamp(p['end']):%b %Y}", DL[p["data"]], money(p["runs"]["per_contract_mean"]),
+                  f"{p['runs']['pct_losing']:.0f}%", money(p["official"]["avg_per_contract"]), money(p["twin"]["avg_per_contract"])] for p in H["periods"]]
+    worst = min(H["periods"], key=lambda p: p["runs"]["per_contract_mean"])
+    paying = [p for p in H["periods"] if p["runs"]["net_mean"] > 0]
+    deg = DEG["effect"]
+    n_runs = sum(p["runs"]["n"] for p in H["periods"])
     md = f"""# TILT: an AI trader that makes human mistakes
 
 **Challenge:** an agent that trades E-mini S&P 500 futures (ES) like a young, inexperienced day trader; backtest 1.5 years, then forward-test the last 6 months once with no optimization.
-**Data:** the provided Databento GLBX.MDP3 ES data: 1-second back-adjusted bars (33.7M rows), with the 15-minute and daily files used for validation.
+**Data:** Serac's up-to-date Databento GLBX.MDP3 ES file, {day(DATA['first_bar'][:10])} to {day(F['end'])}: {DATA['front_month_1s_bars'] / 1e6:.1f} million one-second bars of the front-month contract, back-adjusted, built from the raw download and checked row by row (see Method).
 **Account:** $50,000 simulated, ES at $50 per point. **No commission and no slippage** (Serac applies costs on their side).
 
 **Rules applied (Serac's Nov 3 email plus Tyson's Dec 20 changes):**
 
 * One simple, always-consistent entry rule. No switching to other systems and no chasing moves.
 * Every trade starts with a 7-12 point stop and target; after entry the agent can drag either one as far as it likes. Checked: {okb}/{nb} backtest and {okf}/{nf} forward entries start inside 7-12 points.
-* When the pain gets too high it dumps the trade for 2-3x the planned loss or more, then usually jumps the other way with no signal.
+* When the pain gets too high it dumps the trade at its pain point, about 2-3x the planned loss ({pain_txt}), then often jumps straight back in with no signal, usually the other way.
 * Up to 2 contracts at a time, usually 1: {be['pct_trades_one_contract']:.0f}% of backtest and {fe['pct_trades_one_contract']:.0f}% of forward trades use 1 contract; the largest position was {max(be['max_contracts_held'], fe['max_contracts_held'])}.
 * No daily loss limit, no drawdown restriction, no days off.
-* Backtest {B['start']} to {B['end']}; forward test {F['start']} to 2026-10-26, run once.
+* Backtest {day(B['start'])} to {day(B['end'])}; forward test {day(F['start'])} to {day(F['end'])}, run once. The agent's code and settings are the ones built on Serac's first 3-year file; nothing was re-tuned for the new data.
 
 ## 1. Results
 
-{table([row("Forward: emotional trader", fe), row("Forward: disciplined twin", ft), row("Backtest: emotional trader", be), row("Backtest: disciplined twin", bt_)], head)}
+{table([row("Forward: official run", fe), row("Forward: average of 40 runs", fa), row("Forward: disciplined twin", ft),
+        row("Backtest: official run", be), row("Backtest: average of 40 runs", ba), row("Backtest: disciplined twin", bt_)], head)}
 
-The disciplined twin takes the same entries with no emotions: fixed 7-12 point stop and target, always 1 contract.
+The disciplined twin takes the same entries with no emotions: fixed 7-12 point stop and target, always 1 contract. "Average of 40 runs" averages each figure over 40 runs of the same agent with different random choices.
 
-* **Forward test:** {money(fe['net_pnl'])} net, **{money(fe['avg_per_contract'])} per contract**, profit factor **{fe['profit_factor']}**. Average winner {money(fe['avg_win_per_contract'])} per contract, average loser {money(fe['avg_loss_per_contract'])}, largest loser {money(fe['largest_loss_per_contract'])} per contract.
-* **How typical is that?** Across 40 forward runs of the same agent with different random choices, the loss per contract has a median of {money(mcf['avg_per_contract']['median'])} (10th to 90th percentile {money(mcf['avg_per_contract']['p10'])} to {money(mcf['avg_per_contract']['p90'])}), and {100 - mcf['pct_profitable']:.0f}% of runs lose money. The official run was picked from the backtest before the forward test (the most typical backtest path) and was not changed afterwards; in the forward test it landed on the deeper side of that range.
-* **Backtest:** {money(be['net_pnl'])} net, {money(be['avg_per_contract'])} per contract, profit factor {be['profit_factor']}. Across 40 runs the median is {money(mcb['avg_per_contract']['median'])} per contract and {100 - mcb['pct_profitable']:.0f}% lose money.
-* **The beginner signature:** it wins {100*fe['win_rate']:.0f}% of trades and still loses, because the average loser is about twice the average winner. It cuts winners early ({fe['exit_reasons'].get('cut_winner', 0)} forward trades), drags stops, averages down, and dumps losers at the point of maximum pain ({fe['exit_reasons'].get('panic', 0)} trades).
+* **Forward test, 40 runs of the same agent:** every run loses money. The average loss is **{money2(fa['avg_per_contract'])} per contract** (median {money2(mcf['avg_per_contract']['median'])}; 10th to 90th percentile {money2(mcf['avg_per_contract']['p10'])} to {money2(mcf['avg_per_contract']['p90'])}), and {mcf['pct_runs_100_or_more_per_contract']:.0f}% of the runs lose $100 or more per contract.
+* **Forward test, official run:** {money(fe['net_pnl'])} net, **{money2(fe['avg_per_contract'])} per contract**, profit factor **{fe['profit_factor']:.2f}**. Average winner {money(fe['avg_win_per_contract'])} per contract, average loser {money(fe['avg_loss_per_contract'])}, largest loser {money(fe['largest_loss_per_contract'])} per contract. The official run was picked on the backtest before the forward test (the most typical of 40 backtest runs) and was not changed afterwards. In the forward test it turned out to be the mildest of the 40 runs. A run's luck does not carry over from one period to the next, so the 40-run average is the better guide to what the agent does.
+* **Backtest:** official run {money2(be['avg_per_contract'])} per contract, profit factor {be['profit_factor']:.2f}; average of 40 runs {money2(ba['avg_per_contract'])} per contract; {100 - mcb['pct_profitable']:.0f}% of runs lose money.
+* **The beginner signature:** it wins {100*fe['win_rate']:.0f}% of trades and still loses, because the average loser is about twice the average winner. It cuts winners early ({fe['exit_reasons'].get('cut_winner', 0)} forward trades in the official run), drags stops, averages down, and dumps losers at the point of maximum pain ({fe['exit_reasons'].get('panic', 0)} trades).
 
 ![Forward equity]({rel(figs['eq_f'])})
 
 ![Backtest equity]({rel(figs['eq_b'])})
 
-## 2. What the agent is
+## 2. Seven years of data
+
+Serac's new file starts in December 2019, so the same agent (same settings, same official seed) also traded every six-month period of the file, each as a fresh $50,000 account, with 40 runs per period and the disciplined twin alongside.
+
+![Seven years]({rel(figs['hist'])})
+
+{table(hist_rows, ["Six months", "Data", "Average of 40 runs, per contract", "Runs losing", "Official run, per contract", "Twin, per contract"])}
+
+*Data:* New = before Serac's first file, never seen by the agent. First file = in Serac's first 3-year file, parts of which were used while building the agent. Backtest and Forward test = the official windows.
+
+* **Over all 14 periods** the agent loses **{money2(HA['pooled_per_contract'])} per contract** ({n_runs} runs pooled); {HA['pct_runs_losing']:.0f}% of runs lose money, and the average run loses in {HA['periods_where_average_run_loses']} of the 14 periods.
+* **On the 3.5 years it had never seen** (December 2019 to June 2023): {money2(HN['pooled_per_contract'])} per contract, and the average run loses in {HN['periods_where_average_run_loses']} of {HN['periods']} periods.
+* **The losses depend on the market.** Top and bottom picking pays when stretched moves snap back and loses when they keep running. The average run made money in {len(paying)} periods ({", ".join(half_label(p) for p in paying)}); the worst period in the file is {half_label(worst)} ({money2(worst['runs']['per_contract_mean'])} per contract), which is the forward test.
+* **Emotions versus discipline:** the average emotional run loses more than the twin in {HA['periods_emotional_worse_than_twin']} of the 14 periods, and over all 7 years it loses ${-emo_total:,.0f} in total against the twin's ${-twin_total:,.0f}. It spreads that loss over more contracts, so per contract the twin loses more ({money2(HA['twin_pooled_per_contract'])} against the agent's {money2(HA['pooled_per_contract'])}). The habits turn the loss into many small wins and a few huge losses.
+
+## 3. What the agent is
 
 A decision-making loop, not a chatbot. Every 5 minutes it perceives the market and its account, updates its emotional state, decides, and trades a simulated account; orders fill on the 1-second tape. Every decision is logged with the trader's thought, confidence, emotions and the habits involved.
 
@@ -238,7 +319,7 @@ A decision-making loop, not a chatbot. Every 5 minutes it perceives the market a
 
 **The habits:**
 
-| Habit | What the agent does | Fired (backtest / forward) | Average $ effect over 40 runs (backtest / forward) |
+| Habit | What the agent does | Fired (backtest / forward, official runs) | Average $ effect over 40 runs (backtest / forward) |
 |---|---|---|---|
 {bias_rows}
 
@@ -246,7 +327,7 @@ Chasing moves (FOMO) and switching systems exist in the code but are switched of
 
 **The inner voice:** a template engine writes each thought from the event, prices, P&L and emotional state, so runs are reproducible. With an Anthropic API key, `--claude` lets Claude voice the thoughts in the live demo.
 
-## 3. Where the money went
+## 4. Where the money went
 
 ![Damage ledger]({rel(figs['dmg'])})
 
@@ -254,38 +335,39 @@ Chasing moves (FOMO) and switching systems exist in the code but are switched of
 
 The ablation switches one habit off at a time across 40 runs. In the forward test, habits that cost money on average: {costly}. Habits that happened to pay: {paid}. A habit that sometimes pays, like a held loser coming back, is how beginners get hooked on it.
 
-**Why the loss per contract is where it is:** with no costs, exits and stop management change the shape of the results (many small wins, a few huge losses, a low profit factor) but, on a market that moves randomly, they barely move the average. The average loss per contract comes from the entry and from which trades get the extra contracts. The morning top-pick entry loses on its own ({money(ft['avg_per_contract'])} per contract forward for the twin); the emotional agent adds its second contract mostly by averaging down into losers. All of these choices were made on the backtest only, checked separately on its two halves, and kept only when both halves agreed.
+**Why the loss per contract is where it is:** with no costs, exits and stop management change the shape of the results (many small wins, a few huge losses, a low profit factor) but barely move the average on their own. The average loss per contract comes mostly from the entry and from which trades get the extra contracts. The morning top-pick entry loses on its own (the twin loses {money2(ft['avg_per_contract'])} per contract in the forward test and {money2(HA['twin_pooled_per_contract'])} over the 7 years); the emotional agent adds its second contract mostly by averaging down into losers. These settings were chosen on the earlier backtest window only, checked separately on its two halves, and kept only when both halves agreed.
 
 ![Monte Carlo]({rel(figs['mc'])})
 
 ![Emotions]({rel(figs['emo'])})
 
-## 4. Anatomy of the worst week ({d0} to {d1}, {money(wk)})
+## 5. Anatomy of the worst week ({d0} to {d1}, {money(wk)})
 
-From the forward-test decision log:
+From the forward-test decision log of the official run:
 
 | Time (ET) | What the trader thought / did | Confidence | Habits |
 |---|---|---|---|
 {chr(10).join(excerpt)}
 
-## 5. Method
+## 6. Method
 
-1. **Data.** 37 monthly 1-second PDFs extracted to 33,749,641 rows; rebuilt 15-minute bars match all 70,656 bars of the provided 15-minute file after removing the back-adjustment. P&L uses back-adjusted prices, so contract rolls don't create fake P&L.
+1. **Data.** Serac's 7-year Databento download (GLBX.MDP3, ohlcv-1s, ES.FUT: every contract and calendar spread, {DATA['raw_records']:,} records; the file matches the SHA-256 in Databento's manifest). The front-month series is built from that raw file: {DATA['front_month_1s_bars']:,} one-second bars, {len(DATA['contracts'])} contracts, {DATA['rolls']} rolls at 16:00 Chicago on the Thursday 8 days before expiration, back-adjusted additively so rolls create no fake P&L. It matches the cleaned continuous file in the same folder row for row and matches Serac's first 3-year file on all 33,749,641 bars they share (back-adjusted prices are exactly 63.00 points higher because of the December 2026 roll). Rerunning the submitted agent on the old windows with the new data reproduces all 1,371 submitted trades exactly. Databento marks 22 dates as degraded; their trading hours are complete, no forward-test trade falls on them, and 2 of {be['trades']} backtest trades do ({money2(deg['backtest_emotional']['per_contract_all'])} per contract with them, {money2(deg['backtest_emotional']['per_contract_without'])} without).
 2. **Execution.** Decisions at 5-minute bar closes; market orders fill on the next second's first trade; stops fill at the worse of the stop and the triggering second's open; targets fill on touch; stops win same-second ties. Zero slippage and commission.
-3. **No optimization on the forward test.** The entry, its morning window, the sizing and every emotional parameter were chosen on the backtest only and kept only when both halves of the backtest agreed. The official seed ({CAL['seed']}) is the backtest run closest to the median on both P&L and drawdown.
+3. **No optimization.** The entry, its morning window, the sizing and every emotional parameter were chosen on the earlier backtest window (October 2024 to April 2026) and frozen before the new data arrived; nothing was changed for this run. The official run is picked by the same rule as before, on the new backtest only: of 40 backtest runs, the one closest to the median on both P&L and drawdown (seed {CAL['seed']}). The forward test was then run once.
 4. **Live equivalence.** Streaming the data second by second through the live runner reproduces the backtest trade for trade.
-5. **Caveat.** Earlier versions of this agent were also run on the same six months, so a live market forward test is the cleanest out-of-sample check.
+5. **Caveat.** Four of the six forward-test months (June 26 to October 26, 2026) were also part of the previous forward test, where earlier versions of the agent ran. October 27 to December 24, 2026 and everything before October 27, 2023 are new to the agent.
 
-## 6. Reproduce
+## 7. Reproduce
 
 ```
 pip install -r requirements.txt
-python scripts/extract_pdfs.py    # PDFs in data/raw/uploads -> Parquet
-python scripts/calibrate.py       # official seed, backtest only
-python scripts/run_all.py         # backtest + forward + 40-run Monte Carlo + ablation
-python scripts/make_report.py     # this report
-python scripts/make_submission.py # stats, equity curves, trade logs, daily P&L for Serac
-python scripts/serve_live.py --feed replay --start 2026-04-27 --speed 60   # live demo
+python scripts/build_data.py --dbn glbx-mdp3-20191226-20261225.ohlcv-1s.dbn.zst   # Serac's 7-year file
+python scripts/calibrate.py        # official seed, backtest only
+python scripts/run_all.py          # backtest + forward + 40-run Monte Carlo + ablation
+python scripts/run_history.py      # every six-month period of the 7 years
+python scripts/make_report.py      # this report
+python scripts/make_submission.py  # stats, equity curves, trade logs, daily P&L for Serac
+python scripts/serve_live.py --feed replay --start {F['start']} --speed 60   # live demo
 ```
 """
     open(os.path.join(ROOT, "reports", "REPORT.md"), "w").write(md)
@@ -301,7 +383,7 @@ python scripts/serve_live.py --feed replay --start 2026-04-27 --speed 60   # liv
     th {{ color: {MUTED}; font-weight: 600; }}
     img {{ width: 100%; margin: 4px 0 8px; }} code, pre {{ font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; }}
     pre {{ background: #f1f4f7; padding: 8px; border-radius: 4px; white-space: pre-wrap; }}
-    p, li {{ max-width: 100%; }} </style></head><body>{body}</body></html>"""
+    p, li {{ max-width: 100%; }} h2, h3 {{ break-after: avoid; page-break-after: avoid; }} pre, tr {{ break-inside: avoid; }} </style></head><body>{body}</body></html>"""
     hp = os.path.join(ROOT, "reports", "REPORT.html")
     open(hp, "w").write(html)
     js = f"""const {{ chromium }} = require('playwright');
@@ -311,7 +393,7 @@ python scripts/serve_live.py --feed replay --start 2026-04-27 --speed 60   # liv
   await b.close(); }})();"""
     jf = os.path.join(ROOT, "reports", ".pdf.js"); open(jf, "w").write(js)
     subprocess.run(["node", jf], check=True); os.remove(jf)
-    print("wrote reports/REPORT.md, REPORT.html, REPORT.pdf; MC seeds:", np.round(np.percentile(mc_pnl, [10, 50, 90])))
+    print("wrote reports/REPORT.md, REPORT.html, REPORT.pdf")
 
 
 if __name__ == "__main__":

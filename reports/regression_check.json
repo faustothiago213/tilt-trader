@@ -1,0 +1,22 @@
+{
+ "description": "The submitted agent (seed 12) rerun on the first file's windows using the new 7-year data",
+ "windows": {
+  "backtest": [
+   "2024-10-27",
+   "2026-04-27"
+  ],
+  "forward": [
+   "2026-04-27",
+   "2026-10-26 23:59:57 UTC"
+  ]
+ },
+ "trades_compared": 1371,
+ "identical_times_sides_sizes_reasons_pnl": true,
+ "price_shift_points": 63.0,
+ "net_pnl": {
+  "backtest_emotional": -27912.5,
+  "backtest_twin": -30925.0,
+  "forward_emotional": -28212.5,
+  "forward_twin": -9325.0
+ }
+}

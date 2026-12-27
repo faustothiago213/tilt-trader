@@ -12,6 +12,11 @@ Serac challenge rules (Nov 3 email) and Tyson Jensen's changes (Dec 20) that the
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
 
+# Test windows on Serac's up-to-date 7-year file (Databento GLBX.MDP3 ES, 2019-12-26 .. 2026-12-25).
+# Serac: backtest 1.5 years, then forward-test the last 6 months once, with no optimization.
+FORWARD_START = "2026-06-26"    # last 6 months: 2026-06-26 .. 2026-12-24 (last session in the file)
+BACKTEST_START = "2024-12-26"   # the 1.5 years before the forward window
+
 BIASES = ["loss_aversion", "disposition", "fomo", "revenge", "overconfidence", "strategy_hopping", "risk_escalation"]
 BIAS_LABELS = {
     "loss_aversion": "Lets losers run",

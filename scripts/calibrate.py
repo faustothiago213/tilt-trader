@@ -8,13 +8,11 @@ import os, sys, json
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
-from trader.config import AgentConfig, BiasConfig
+from trader.config import AgentConfig, BiasConfig, FORWARD_START, BACKTEST_START
 from trader.data import load_market
 from trader.engine import Simulation
 from trader.metrics import summarize
 
-FORWARD_START = "2026-04-27"
-BACKTEST_START = "2024-10-27"   # 1.5 years before the forward window
 M = None
 def init():
     global M

@@ -8,4 +8,5 @@ reports/REPORT.html
 
 # Market-data replay files (derived from licensed ES data): rebuild with scripts/run_all.py
 dashboard/data/
-data/extract.log
+data/processed*/
+data/*.log

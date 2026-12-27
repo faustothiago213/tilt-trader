@@ -9,14 +9,12 @@ import os, sys, json
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
-from trader.config import AgentConfig, BiasConfig, BIASES, BIAS_LABELS
+from trader.config import AgentConfig, BiasConfig, BIASES, BIAS_LABELS, FORWARD_START, BACKTEST_START
 from trader.data import load_market
 from trader.engine import Simulation
 from trader.metrics import summarize
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-FORWARD_START = "2026-04-27"   # last 6 months: 2026-04-27 .. 2026-10-26
-BACKTEST_START = "2024-10-27"     # Serac rule: backtest the 1.5 years before the forward window
 PERIODS = {"backtest": (BACKTEST_START, FORWARD_START), "forward": (FORWARD_START, None)}
 N_SEEDS = 40
 SEED = json.load(open(os.path.join(ROOT, "reports", "calibration.json")))["seed"]
@@ -26,11 +24,17 @@ def _init():
     for k, (a, b) in PERIODS.items():
         _M[k] = load_market(start=a, end=b)
 
+MC_KEYS = ("net_pnl", "avg_per_contract", "profit_factor", "win_rate", "max_drawdown", "trades", "contracts_traded",
+           "contracts_per_day", "contracts_per_traded_day", "pct_trades_one_contract", "avg_win_per_contract",
+           "avg_loss_per_contract", "largest_loss_per_contract", "daily_pnl_mean", "daily_pnl_std")
+
 def _job(args):
     period, seed, without = args
     bias = BiasConfig() if without is None else (BiasConfig.disciplined() if without == "ALL" else BiasConfig().without(without))
-    r = summarize(Simulation(_M[period], AgentConfig(bias=bias, seed=seed), record=False).run())
-    return period, seed, without, r["net_pnl"], r["max_drawdown"], r.get("avg_per_contract", 0.0), r["trades"]
+    sim = Simulation(_M[period], AgentConfig(bias=bias, seed=seed), record=False).run()
+    r = summarize(sim)
+    eq = {d["date"]: d["equity"] for d in sim.days} if without is None else None
+    return period, seed, without, {k: float(r.get(k) or 0.0) for k in MC_KEYS}, eq
 
 def dist(vals):
     v = np.array(vals, float)
@@ -87,18 +91,27 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(4, initializer=_init) as ex:
         res = list(ex.map(_job, jobs, chunksize=8))
     for p in PERIODS:
-        full = [r for r in res if r[0] == p and r[2] is None]
-        base = np.mean([r[3] for r in full])
-        mc = dict(net_pnl=dist([r[3] for r in full]), max_drawdown=dist([r[4] for r in full]), avg_per_contract=dist([r[5] for r in full]),
-                  trades=dist([r[6] for r in full]), pct_profitable=round(100 * np.mean([r[3] > 0 for r in full]), 1))
+        full = sorted([r for r in res if r[0] == p and r[2] is None], key=lambda r: r[1])
+        base = np.mean([r[3]["net_pnl"] for r in full])
+        mc = {k: dist([r[3][k] for r in full]) for k in MC_KEYS}
+        pc = np.array([r[3]["avg_per_contract"] for r in full])
+        mc.update(n_runs=len(full), pct_profitable=round(100 * np.mean([r[3]["net_pnl"] > 0 for r in full]), 1),
+                  pct_runs_100_or_more_per_contract=round(100 * np.mean(pc <= -100), 1),
+                  pooled_per_contract=round(sum(r[3]["net_pnl"] for r in full) / sum(r[3]["contracts_traded"] for r in full), 2),
+                  official_seed_rank=int(1 + np.sum(pc < results["periods"][p]["emotional"]["avg_per_contract"])))
+        pd.DataFrame([dict(seed=r[1], **r[3]) for r in full]).to_csv(os.path.join(ROOT, "reports", f"monte_carlo_{p}.csv"), index=False)
+        pd.DataFrame({r[1]: pd.Series(r[4]) for r in full}).sort_index().to_csv(os.path.join(ROOT, "reports", f"monte_carlo_equity_{p}.csv"),
+                                                                              index_label="date")
         abl = {}
         for w in ["ALL"] + ACTIVE:
             rr = [r for r in res if r[0] == p and r[2] == w]
             abl[w] = dict(label=BIAS_LABELS.get(w, "All biases removed (= disciplined twin)"),
-                          mean_pnl_without=round(float(np.mean([r[3] for r in rr])), 2),
-                          mean_dd_without=round(float(np.mean([r[4] for r in rr])), 2),
-                          cost=round(float(np.mean([r[3] for r in rr]) - base), 2))
+                          mean_pnl_without=round(float(np.mean([r[3]["net_pnl"] for r in rr])), 2),
+                          mean_dd_without=round(float(np.mean([r[3]["max_drawdown"] for r in rr])), 2),
+                          mean_per_contract_without=round(float(np.mean([r[3]["avg_per_contract"] for r in rr])), 2),
+                          cost=round(float(np.mean([r[3]["net_pnl"] for r in rr]) - base), 2))
         results["periods"][p]["monte_carlo"] = mc
         results["periods"][p]["ablation"] = abl
-        print(p, "MC", mc["net_pnl"], "| ablation cost:", {k: v["cost"] for k, v in abl.items()})
+        print(p, "MC per contract", mc["avg_per_contract"], "| official run rank", mc["official_seed_rank"], "of", len(full),
+              "| ablation cost:", {k: v["cost"] for k, v in abl.items()})
     json.dump(results, open(os.path.join(ROOT, "reports", "results.json"), "w"), indent=1, default=j)
