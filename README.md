@@ -1,6 +1,6 @@
 # TILT: an AI trader that makes human mistakes
 
-An agent that day-trades E-mini S&P 500 futures (ES) the way a young, inexperienced trader does. It has one simple, consistent entry rule, and then fear, hope and ego take over everything that happens after the entry. It runs on the provided 1-second ES data, trades a simulated $50,000 account, explains every decision in its own voice, and measures what each mistake cost.
+An agent that day-trades E-mini S&P 500 futures (ES) the way a young, inexperienced trader does. It has one simple, consistent entry rule, and then fear, hope and ego take over everything that happens after the entry. It runs on the provided 1-second ES data, trades a simulated $100,000 account, explains every decision in its own voice, and measures what each mistake cost.
 
 * **Report:** [`reports/REPORT.pdf`](reports/REPORT.pdf) (also [`REPORT.md`](reports/REPORT.md)); manager write-up: [`reports/TILT_writeup.pdf`](reports/TILT_writeup.pdf)
 * **Demo video:** [`reports/video/demo.mp4`](reports/video/demo.mp4) (2 minutes)
@@ -10,26 +10,36 @@ An agent that day-trades E-mini S&P 500 futures (ES) the way a young, inexperien
 
 Data: Serac's 7-year Databento file of 1-second ES bars (every contract, December 26, 2019 to December 25, 2026). [`scripts/build_data.py`](scripts/build_data.py) turns it into one continuous front-month series, rolled 8 days before each expiry and back-adjusted, and checks it row by row against Serac's cleaned continuous file.
 
-Rules (Serac's Nov 3 email plus Tyson's Dec 20 changes): one consistent entry rule; every trade starts with a 7-12 point stop and target, which the trader can then drag as far as it likes; up to 2 contracts, usually 1; no daily loss limit; no slippage or commission (Serac applies costs on their side); a 1.5-year backtest (2024-12-26 to 2026-06-25), then the last 6 months (2026-06-26 to 2026-12-24) once with no tuning.
+Rules (Serac's Nov 3 email plus Tyson's Dec 20 changes): one consistent entry rule; every trade starts with a 7-12 point stop and target, which the trader can then drag as far as it likes; up to 2 contracts, usually 1; no daily loss limit; no slippage or commission (Serac applies costs on their side); a 1.5-year backtest (2024-12-26 to 2026-06-25), then the last 6 months (2026-06-26 to 2026-12-24) run once, with no tuning on it.
 
-Entry: top and bottom picking before noon (fade a stretched new high or low of the day between 09:45 and 12:00 ET).
+Entry: top and bottom picking in the morning (fade a stretched new high or low of the day between 09:35 and 11:00 ET), with a stop of 0.2x the day's typical range (about 11 points, always within 7-12).
 
 | Period | Agent | Net P&L | Avg net P&L per contract | Profit factor | Win % | Peak-to-valley | Trades with 1 contract | Contracts per session |
 |---|---|---|---|---|---|---|---|---|
-| **Forward test** (2026-06-26 to 2026-12-24) | Emotional trader, average of 40 runs | **-$29,384** | **-$100.71** | **0.74** | 66.1% | $32,821 | 68% | 2.23 |
-| | Emotional trader, official run (seed 16) | -$11,237.50 | -$39.71 | 0.89 | 66.7% | $19,450 | 69% | 2.18 |
-| | Disciplined twin | -$16,512.50 | -$87.83 | 0.71 | 39.4% | $17,100 | 100% | 1.45 |
-| Backtest (2024-12-26 to 2026-06-25) | Emotional trader, average of 40 runs | -$21,341 | -$31.44 | 0.90 | 69.6% | $42,589 | 68% | 1.74 |
-| | Emotional trader, official run (seed 16) | -$23,837.50 | -$34.55 | 0.89 | 68.1% | $43,725 | 66% | 1.78 |
-| | Disciplined twin | -$25,462.50 | -$56.08 | 0.80 | 40.5% | $39,262.50 | 100% | 1.17 |
+| **Forward test** (2026-06-26 to 2026-12-24) | Emotional trader, average of 40 runs | **-$32,989** | **-$158.62** | **0.66** | 65.7% | $34,843 | 61% | 1.60 |
+|  | Emotional trader, official run (seed 31) | -$43,050.00 | -$212.07 | 0.58 | 63.1% | $43,050 | 64% | 1.56 |
+|  | Disciplined twin | -$17,962.50 | -$127.39 | 0.64 | 38.3% | $20,362.50 | 100% | 1.08 |
+| Backtest (2024-12-26 to 2026-06-25) | Emotional trader, average of 40 runs | -$48,514 | -$99.76 | 0.75 | 68.2% | $59,901 | 61% | 1.25 |
+|  | Emotional trader, official run (seed 31) | -$46,262.50 | -$95.19 | 0.76 | 68.2% | $59,162.50 | 62% | 1.26 |
+|  | Disciplined twin | -$12,912.50 | -$39.61 | 0.87 | 44.5% | $28,650 | 100% | 0.84 |
 
-All 40 forward runs lose money: the loss per contract ranges from -$178.26 to -$39.71 (median -$100.97), and 58% of the runs lose $100 or more per contract. The official seed was picked from the backtest only, as its most typical run, before the forward run; it turned out to be the mildest of the 40 forward runs, so the 40-run average is the better estimate.
+All 40 forward runs lose money: the loss per contract ranges from -$258.61 to -$81.41 (median -$155.64), and 38 of the 40 runs lose $100 or more per contract. The official seed was picked from the backtest only, as its most typical run, before the forward run; it turned out to have the third-largest loss of the 40 forward runs, so the 40-run average is the better estimate.
 
-Seven years: the same agent also traded every six-month period of the file, each as a fresh $50,000 account with 40 runs. It loses $24.82 per contract overall, and the average run loses money in 10 of the 14 periods ($8.53 per contract on the 3.5 years it had never seen). The loss depends on the market: fading pays when stretched moves snap back. See section 2 of the report and `reports/history.json`.
+Seven years: the same agent also traded every six-month period of the file, each as a fresh $100,000 account with 40 runs. It loses $52.94 per contract overall (the disciplined twin $34.24), and the average run loses money in 12 of the 14 periods (-$12.72 per contract on the 3.5 years never used to build or tune it). The loss depends on the market: fading pays when stretched moves snap back. See section 3 of the report and `reports/history.json`.
 
-Nothing was re-tuned for the new data. Rerun on the first submission's dates, the new data reproduces all 1,371 of its trades exactly (`reports/regression_check.json`).
+**Re-tuning (December 27, 2026).** After the first version's forward result on the 7-year data (-$100.71 per contract, 40-run average), the agent was re-tuned on the backtest only with [`scripts/retune.py`](scripts/retune.py). The script never loads forward-test data, splits the backtest into two 9-month halves, uses random seeds kept apart from the 40 evaluation runs, and keeps a change only if both halves lose more; all 67 settings tried are in [`reports/retune_log.csv`](reports/retune_log.csv). Four plan settings changed, and the strength of every emotion did not:
 
-Exports for Serac are in `reports/serac_submission/` (stats summary, equity curves, trade logs with real contract prices, daily P&L, all 40 runs, the seven-year table, the report and the write-up). `python scripts/make_submission.py` rebuilds them.
+| Setting | Before | After |
+|---|---|---|
+| Entry window | 09:45 to 12:00 ET | 09:35 to 11:00 ET |
+| Initial stop | 0.15x the day's typical range (9.7 points on average) | 0.20x (11.1 points on average), still 7-12 points |
+| Base chance of dragging the stop when price touches it | 0.45 | 0.70 |
+| Tendency to average down into a loser | 0.60 | 1.00 |
+| Simulated account | $50,000 | $100,000, so no run goes below zero; drawdown stress still peaks at $7,500 |
+
+The forward test was then run once. Because the first version's forward result on the same dates was already known, the forward test is not fully blind. On the 3.5 years never used to build or tune the agent the loss grew only from -$8.53 to -$12.72 per contract, so much of the extra loss comes from the recent market it was tuned on. The first version's results are kept in [`reports/before_retune/`](reports/before_retune/). Rerun on the first submission's dates, the first version reproduces all 1,371 of its trades on the new data exactly (`reports/regression_check.json`).
+
+Exports for Serac are in `reports/serac_submission/` (stats summary, equity curves, trade logs with real contract prices, daily P&L, all 40 runs, the seven-year table, the re-tuning log, the report and the write-up). `python scripts/make_submission.py` rebuilds them.
 
 ## How it works
 
@@ -75,8 +85,9 @@ scripts/
   run_history.py    every six-month period of the 7 years   make_report.py figures + REPORT
   make_submission.py exports for Serac                      make_writeup.py manager write-up PDF
   record_demo.js    demo video                              serve_live.py live dashboard server
+  retune.py         re-tuning harness (backtest only)       check_degraded.py trades on Databento's degraded days
 dashboard/       single-page dashboard (vendored lightweight-charts, Apache-2.0)
-reports/         results.json, trade CSVs, figures, REPORT, video
+reports/         results.json, trade CSVs, figures, REPORT, video, retune_log.csv, before_retune/ (first version)
 tests/           unit + integration tests (pytest)
 ```
 
@@ -88,9 +99,12 @@ python scripts/build_data.py --dbn path/to/glbx-mdp3-20191226-20261225.ohlcv-1s.
 python scripts/calibrate.py             # official seed, backtest only
 python scripts/run_all.py               # backtest + forward + 40 runs + ablation
 python scripts/run_history.py           # every six-month period of the 7 years
+python scripts/check_degraded.py        # no trades on Databento's degraded days
 python scripts/make_report.py
 python -m pytest -q tests
 ```
+
+The settings in `src/trader/config.py` are the re-tuned ones; `scripts/retune.py` is the harness that tuned them (backtest only).
 
 Live demo (open http://localhost:8000):
 

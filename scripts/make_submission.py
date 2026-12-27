@@ -6,7 +6,7 @@ the 40-run results, the seven-year check and the report.
 import os, sys, json, shutil
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import pandas as pd
-from trader.config import FORWARD_START, BACKTEST_START
+from trader.config import FORWARD_START, BACKTEST_START, AgentConfig
 from trader.data import load_market
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -60,14 +60,19 @@ for p, (a, b) in WINDOWS.items():
 shutil.copy(os.path.join(ROOT, "reports", "history_six_month_periods.csv"), os.path.join(OUT, "seven_years_by_six_months.csv"))
 shutil.copy(os.path.join(ROOT, "reports", "figures", "history.png"), os.path.join(OUT, "seven_years_by_six_months.png"))
 shutil.copy(os.path.join(ROOT, "reports", "REPORT.pdf"), os.path.join(OUT, "TILT_report.pdf"))
+shutil.copy(os.path.join(ROOT, "reports", "retune_log.csv"), os.path.join(OUT, "retune_log.csv"))
+E0 = AgentConfig().risk.start_equity
 for src, dst in (("TILT_writeup.pdf", "TILT_writeup.pdf"), ("figures/dashboard_forward_end.png", "dashboard_screenshot.png")):
     if os.path.exists(os.path.join(ROOT, "reports", src)):
         shutil.copy(os.path.join(ROOT, "reports", src), os.path.join(OUT, dst))
 F, B = R["periods"]["forward"], R["periods"]["backtest"]
 open(os.path.join(OUT, "README.txt"), "w").write(f"""TILT - AI trading agent results (Serac challenge)
 
-Data: Serac's 7-year Databento ES file (1-second bars, Dec 26, 2019 - Dec 24, 2026). No commission or slippage.
-Backtest {B['start']} to {B['end']}; forward test {F['start']} to {F['end']} (the last 6 months), run once.
+Data: Serac's 7-year Databento ES file (1-second bars, Dec 26, 2019 - Dec 24, 2026). Simulated ${E0:,.0f} account.
+No commission or slippage.
+Backtest {B['start']} to {B['end']}; forward test {F['start']} to {F['end']} (the last 6 months).
+The agent was re-tuned on the backtest only (Dec 27, 2026), then the forward test was run once. The first
+version's forward result on the same dates was already known at that point (see the write-up).
 
 TILT_writeup.pdf                  the write-up (start here)
 TILT_report.pdf                   full report with every chart and the decision log of the worst week
@@ -76,7 +81,8 @@ trades_<period>.csv               every trade of the official run (real traded p
 equity_curve_<period>.csv/.png    equity every 5 minutes (official run and twin); the chart also shows the 40 runs
 daily_pnl_<period>.csv            P/L, equity, trades and contracts per day
 forty_runs_<period>.csv           every metric for each of the 40 runs of the same agent
-seven_years_by_six_months.csv/.png  the same agent in every six-month period of the 7 years (fresh $50,000 account each)
+seven_years_by_six_months.csv/.png  the same agent in every six-month period of the 7 years (fresh ${E0:,.0f} account each)
+retune_log.csv                    every setting tried while re-tuning (both halves of the backtest; forward data never used)
 """)
 shutil.make_archive(os.path.join(ROOT, "reports", "serac_submission"), "zip", OUT)
 print(stats[["period", "agent", "net_pnl", "avg_net_pnl_per_contract", "profit_factor", "win_pct", "peak_to_valley_drawdown",

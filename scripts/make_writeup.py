@@ -30,7 +30,7 @@ open(os.path.join(ROOT, "reports", "TILT_writeup.md"), "w").write(src)
 body = markdown.markdown(src, extensions=["tables", "fenced_code"])
 # keep short tables on one page (long ones may still break between rows)
 body = re.sub(r"<table>.*?</table>", lambda m: m.group(0).replace("<table>", '<table style="break-inside: avoid">', 1)
-              if re.search(r"<th>(Metric|Habit)</th>", m.group(0)) else m.group(0), body, flags=re.S)
+              if re.search(r"<th>(Metric|Habit|Setting|Result)</th>", m.group(0)) else m.group(0), body, flags=re.S)
 html = f"""<!doctype html><html><head><meta charset="utf-8"><title>TILT write-up</title><style>
 @page {{ size: Letter; margin: 16mm 15mm; }}
 body {{ font-family: Inter, system-ui, sans-serif; color: {INK}; font-size: 10pt; line-height: 1.4; }}
@@ -41,7 +41,7 @@ th, td {{ border-bottom: 1px solid {GRID}; padding: 2px 5px; text-align: left; v
 th {{ color: {MUTED}; font-weight: 600; }}
 img {{ width: 100%; margin: 4px 0 8px; }} code {{ font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; }}
 tr, img {{ page-break-inside: avoid; }} h2 {{ page-break-after: avoid; break-after: avoid; }}
-p:has(+ table), p:has(+ p > img), p:has(+ ul), p:has(+ ol) {{ break-after: avoid; }}
+p:has(+ table), p:not(:has(img)):has(+ p > img), p:has(+ ul), p:has(+ ol) {{ break-after: avoid; }}
 img {{ max-height: 2.6in; object-fit: contain; }}
 a {{ color: #3c6fb0; }} </style></head><body>{body}</body></html>"""
 hp = os.path.join(ROOT, "reports", "TILT_writeup.html")

@@ -86,13 +86,13 @@ class Simulation:
         if self.record:
             self.events.append(dict(type=etype, t=t or self.t_close(i), **data))
 
-    def think(self, kind, i, conf=None, tags=(), **ctx):
+    def think(self, kind, i, conf=None, tags=(), at=None, **ctx):
         if not self.record:
             return
         ctx.setdefault("mode", self.psy.mode)
         ctx["emotions"] = self.psy.snapshot()
         text = self.narr.say(kind, **ctx)
-        self.emit("thought", i, kind=kind, text=text, tags=list(tags),
+        self.emit("thought", i, t=at, kind=kind, text=text, tags=list(tags),
                   confidence=int(round(100 * clip(conf if conf is not None else self.psy.confidence))),
                   emotions=ctx["emotions"])
 
@@ -123,7 +123,7 @@ class Simulation:
         self.peak = max(self.peak, eq)
         dd = self.peak - eq
         self.max_dd = max(self.max_dd, dd)
-        self.psy.set_stress(dd / self.cfg.risk.start_equity)
+        self.psy.set_stress(dd / self.cfg.risk.stress_ref)
         if self.rth[i] and not np.isnan(self.datr[i]) and not np.isnan(self.vwap[i]):
             self.psy.tick()
             if not self.day_locked:
@@ -242,7 +242,7 @@ class Simulation:
                     pos.stop_moves += 1
                     pos.tags.add("loss_aversion"); pos.exit_tags.append("loss_aversion"); self.fire("loss_aversion")
                     upnl = pos.upnl(float(self.m.s_close[k]))
-                    self.think("stop_widen", i, conf=psy.confidence * 0.9, tags=["loss_aversion"],
+                    self.think("stop_widen", i, conf=psy.confidence * 0.9, tags=["loss_aversion"], at=self.t_sec(k),
                                stop=self.real(pos.stop, i), upnl=fmt_money(upnl))
                     k0 = k
                     continue
@@ -380,7 +380,7 @@ class Simulation:
     def _plan_stop_pts(self, i):
         P = self.cfg.plan
         if P.entry in ("chase", "fade"):
-            return self._bracket(0.15 * self.datr[i])
+            return self._bracket(P.stop_datr * self.datr[i])
         return self._bracket(min(self.orh[i] - self.orl[i], P.stop_cap_datr * self.datr[i]))
 
     def _target_pts(self, stop_pts):

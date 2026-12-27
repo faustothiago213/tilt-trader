@@ -45,7 +45,7 @@ class Psyche:
         self.hope *= 0.5
 
     def set_stress(self, dd_frac):
-        """dd_frac: drawdown from equity peak as a fraction of starting equity."""
+        """dd_frac: drawdown from the equity peak as a fraction of the stress reference ($50,000)."""
         self.stress = clip(dd_frac / 0.15)
         self.fear = clip(max(self.fear, 0.15 + 0.35 * self.stress))
 

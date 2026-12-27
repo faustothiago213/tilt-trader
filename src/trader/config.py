@@ -8,6 +8,10 @@ Serac challenge rules (Nov 3 email) and Tyson Jensen's changes (Dec 20) that the
   * no daily loss limit (more data if it keeps trading)
   * no slippage or commission (Serac applies costs on their side)
   * backtest 1.5 years, then forward-test the last 6 months once with no optimization
+
+Re-tuned on Dec 27, 2026 at the user's request, on the backtest window only (scripts/retune.py, log in
+reports/retune_log.csv): entry window 09:35-11:00, stop 0.20 x daily ATR, drag_base 0.70, add_p 1.00.
+Each change had to move both halves of the backtest the same way. Bias intensities were not changed.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
@@ -34,25 +38,26 @@ class PlanConfig:
     """The trader's written plan and how it reacts once in a trade."""
     entry: str = "fade"               # "fade": top/bottom picking; "orb": opening-range breakout; "chase": 1-hour breakout
     fade_z: float = 0.20              # "fade": stretch from VWAP (in daily ranges) that triggers a top/bottom pick
-    fade_bod_min: int = 3             # "fade": entry window, in 5-minute bars after 09:30 (3 = 09:45)
-    fade_bod_max: int = 30            # (30 = 12:00): fades the morning move, before noon
+    fade_bod_min: int = 1             # "fade": entry window, in 5-minute bars after 09:30 (1 = 09:35)
+    fade_bod_max: int = 18            # (18 = 11:00): fades the opening move (re-tuned Dec 27 from 09:45-12:00)
     fade_burst: float = 0.0           # "fade": minimum 1-hour move (in daily ranges) before it fades
     or_minutes: int = 30
     last_entry_bar: int = 30          # "orb": no new plan entries after 12:00 ET
     stop_cap_datr: float = 0.25       # "orb": stop = min(opening range, 0.25 x daily ATR) before the 7-12 clip
     bracket_min: float = 7.0          # Serac rule: every initial stop and target is 7-12 points
     bracket_max: float = 12.0
+    stop_datr: float = 0.20           # "fade"/"chase": initial stop = 0.20 x daily ATR, clipped to 7-12 points (was 0.15)
     target_r: float = 1.2             # initial target = 1.2 x stop distance (also clipped to 7-12)
     max_stop_drag_r: float | None = None   # None = stops can be dragged as far as the trader likes (Tyson, Dec 20)
     flatten_bar: int = 76             # decision at the close of the 15:50 bar -> flat by 15:55
     base_contracts: int = 1           # usually 1 contract
     max_plan_trades_per_day: int = 2
     # emotional reactions once in a trade
-    drag_base: float = 0.45           # base chance of dragging the stop when price touches it
+    drag_base: float = 0.70           # base chance of dragging the stop when price touches it (was 0.45)
     pain_min_r: float = 1.8           # pain point: the loss (in multiples of planned risk) at which it dumps the trade
     pain_max_r: float = 3.4
     breakeven_p: float = 0.00         # chance per bar of switching to "just get me out at break-even" after a deep drawdown
-    add_p: float = 0.60               # averaging-down propensity (the usual source of a 2nd contract)
+    add_p: float = 1.00               # averaging-down propensity (the usual source of a 2nd contract; was 0.60)
     add_at_r: float = 0.8             # averages down once the trade is this many R underwater
     size_up_p: float = 0.08           # chance an emotion actually adds the second contract when it pushes for one
     revenge_double_p: float = 0.2     # chance a revenge trade is doubled
@@ -64,7 +69,8 @@ class PlanConfig:
 @dataclass
 class RiskDeskConfig:
     """Account rules the trader cannot override."""
-    start_equity: float = 50_000.0
+    start_equity: float = 100_000.0           # big enough that no test run ever goes below zero (it keeps trading)
+    stress_ref: float = 50_000.0              # stress is felt in dollars: it peaks at a $7,500 drawdown (15% of this)
     daily_loss_limit: float | None = None     # None: no daily loss limit (Tyson, Dec 20: more data if it keeps trading)
     max_contracts: int = 2                    # Serac rule: up to 2 ES contracts at a time, adds included
     overnight_margin: float = 15_000.0        # per contract, to carry a position past 17:00 ET

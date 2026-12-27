@@ -19,6 +19,7 @@ const W = 1440, H = 900;
   const results = JSON.parse(fs.readFileSync(path.join(ROOT, 'reports', 'results.json')));
   const F = results.periods.forward;
   const B = results.periods.backtest;
+  const E0 = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'data', 'forward.json'))).start_equity;
   const m = x => (x >= 0 ? '+' : '-') + '$' + Math.abs(Math.round(x)).toLocaleString('en-US');
   const m2 = x => (x >= 0 ? '+' : '-') + '$' + Math.abs(x).toFixed(2);
   const d = s => new Date(s + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -48,11 +49,11 @@ const W = 1440, H = 900;
 
   await card(`<h1>TILT</h1>An AI agent that day-trades E-mini S&amp;P 500 futures like an <em>inexperienced human</em>.<br>
     It has one simple written plan. Fear, hope and ego get in the way.<br><br>
-    <small>Forward test on the last 6 months of Serac's 7-year ES data (${d(F.start)} to ${d(F.end)}). Simulated $50,000 account, no commission or slippage.</small>`, 7000);
+    <small>Forward test on the last 6 months of Serac's 7-year ES data (${d(F.start)} to ${d(F.end)}). Simulated $${E0.toLocaleString('en-US')} account, no commission or slippage.<br>The agent was re-tuned on the backtest only, then the forward test was run once.</small>`, 8000);
 
   await cap('<b>Day one.</b> The plan: pick the top or bottom of a stretched morning move, with a 7 to 12 point stop and target.<small>Watch the inner voice (right) and the emotion gauges as the trade goes wrong.</small>');
   await speed(3); await play(); await page.waitForTimeout(9000); await speed(10);
-  await cap('When price touches its stop it <b>drags the stop</b>, averages down, then dumps the trade at the point of maximum pain.<small>Then it jumps the other way with no signal. Every decision is logged with confidence, emotions and the habits behind it.</small>');
+  await cap('When price touches its stop it <b>drags the stop</b>, then dumps the trade at the point of maximum pain.<small>Then it jumps the other way with no signal. Every decision is logged with confidence, emotions and the habits behind it.</small>');
   await page.waitForTimeout(9000); await play();
 
   const mistakes = [

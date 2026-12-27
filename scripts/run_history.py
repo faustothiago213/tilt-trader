@@ -1,6 +1,6 @@
 """Seven-year check: the same agent (same settings, same official seed) in every six-month period of Serac's
-7-year file. Each period is a fresh $50,000 account (one 7-year account would sit far below zero, which
-would switch off overnight holds and change the agent), with the disciplined twin and 40 random seeds.
+7-year file. Each period is a fresh account of the configured size ($100,000), with the disciplined twin and
+40 random seeds; one account over all 7 years would sit far below zero.
 
 Outputs: reports/history.json, reports/history_six_month_periods.csv
 """

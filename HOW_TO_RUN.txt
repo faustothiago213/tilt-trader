@@ -32,10 +32,14 @@ OPTION 2 - re-run the whole test yourself
      every trade is in reports/trades_forward_emotional.csv.
   6. Run every six-month period of the 7 years:
          python scripts/run_history.py
+     Optional: list the 22 days Databento flags as degraded and confirm no trade falls on them:
+         python scripts/check_degraded.py
   7. Rebuild the report and the files for Serac:
          python scripts/make_report.py
          python scripts/make_submission.py
   8. Open dashboard/index.html again to replay your own run.
+  The settings in src/trader/config.py are the re-tuned ones (re-tuned on the backtest only;
+  scripts/retune.py is the tuning harness and every setting tried is in reports/retune_log.csv).
 
 OPTION 3 - live demo (the agent trading as data streams in)
   After option 2:

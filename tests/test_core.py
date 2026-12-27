@@ -50,7 +50,7 @@ def test_broker_pnl_and_average_down():
     assert b.pos.avg == 99.0 and b.pos.qty == 2
     rec = b.close(2, 101.0, "eod", 2)
     assert rec["gross"] == 2 * 2.0 * 50 and rec["net"] == rec["gross"] - 2 * COMMISSION_RT
-    assert b.equity() == 50_000 + rec["net"]
+    assert b.equity() == b.risk.start_equity + rec["net"]
 
 
 # ---------------------------------------------------------------- psyche
