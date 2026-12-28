@@ -32,6 +32,7 @@ CFG = AgentConfig()
 START_EQ, PLAN = CFG.risk.start_equity, CFG.plan
 OLD = os.path.join(ROOT, "reports", "before_retune")
 PREFIX = os.path.join(ROOT, "reports", "before_painfix")   # re-tuned agent before the Dec 28 pain-point fix
+RT2 = os.path.join(ROOT, "reports", "before_retune2")      # agent after the pain-point fix, before the second re-tune
 clock = lambda bod: f"{9 + (30 + 5 * bod) // 60:02d}:{(30 + 5 * bod) % 60:02d}"
 
 
@@ -260,6 +261,11 @@ def main():
         prev = float(mk.s_close[ts < x_t - pd.Timedelta(minutes=30)][-1]); gap = (prev - float(w.exit)) * int(w.side)
         weekend = e_t.weekday() == 4 and x_t.weekday() in (6, 0)
         side = "long" if w.side > 0 else "short"; way = "below" if w.side > 0 else "above"
+        reopen = ts[(ts > e_t.normalize() + pd.Timedelta(hours=17)) & (ts <= x_t)]
+        if len(reopen) == 0 or x_t - reopen[0] > pd.Timedelta(minutes=2) or gap <= 0:   # not filled at the reopen after a gap
+            added = " it averaged down into," if w.adds > 0 else ""
+            when = "the next evening" if x_t.hour >= 17 else "the next day"
+            return f"{txt}: a {side}{added} held overnight and dumped at its pain point {when}."
         if weekend:
             return (f"{txt}, on a {side} it held from Friday afternoon over the weekend: the market opened Sunday evening "
                     f"{gap:.0f} points {way} Friday's last price, and its stop filled at the open.")
@@ -270,6 +276,14 @@ def main():
     two_f = t_f[t_f.qty == 2]; two_add_f = int((two_f.adds > 0).sum())
     pf_log = pd.read_csv(os.path.join(ROOT, "reports", "retune_log.csv")); pf_log = pf_log[pf_log["round"] == "painfix"]
     n_pf_checks = len(pf_log) - 1                                            # settings tried after the fix (row 0 = the agent itself)
+    rt2_log = pd.read_csv(os.path.join(ROOT, "reports", "retune_log.csv")); rt2_log = rt2_log[rt2_log["round"].str.startswith("retune2")]
+    n_rt2 = int((~rt2_log.name.isin(["current", "current (pain-point fix)", "fear0.35 stop0.2 cut0.25"])).sum())   # baselines excluded
+    n_rt2_rounds = rt2_log["round"].nunique()
+    RR_ = json.load(open(os.path.join(RT2, "results.json"))); RH_ = json.load(open(os.path.join(RT2, "history.json")))
+    RC_ = json.load(open(os.path.join(RT2, "calibration.json")))
+    rmf, rmb = pd.read_csv(os.path.join(RT2, "monte_carlo_forward.csv")), pd.read_csv(os.path.join(RT2, "monte_carlo_backtest.csv"))
+    rF, rB = RR_["periods"]["forward"], RR_["periods"]["backtest"]
+    rt2_f, rt2_b = rmf.avg_per_contract.mean(), rmb.avg_per_contract.mean()
     mf = pd.read_csv(os.path.join(ROOT, "reports", "monte_carlo_forward.csv"))
     mb = pd.read_csv(os.path.join(ROOT, "reports", "monte_carlo_backtest.csv"))
     n_mc = len(mf)
@@ -292,21 +306,27 @@ def main():
     PC_ = json.load(open(os.path.join(PREFIX, "calibration.json")))
     pmf = pd.read_csv(os.path.join(PREFIX, "monte_carlo_forward.csv")); pmb = pre_mb
     pF, pB = PR_["periods"]["forward"], PR_["periods"]["backtest"]
+    V = [(omf, omb, oF, oB, OC, OH), (pmf, pmb, pF, pB, PC_, PH_), (rmf, rmb, rF, rB, RC_, RH_),
+         (mf, mb, {"emotional": fe, "twin": ft}, {"emotional": be, "twin": bt_}, CAL, H)]
     ba_rows = [
-        ["Forward: average of 40 runs, per contract", money2(omf.avg_per_contract.mean()), money2(pmf.avg_per_contract.mean()), money2(mf.avg_per_contract.mean())],
-        ["Forward: runs losing $100 or more per contract", n100(omf), n100(pmf), n100(mf)],
-        ["Forward: official run, per contract", f"{money2(oF['emotional']['avg_per_contract'])} (seed {OC['seed']})",
-         f"{money2(pF['emotional']['avg_per_contract'])} (seed {PC_['seed']})", f"{money2(fe['avg_per_contract'])} (seed {CAL['seed']})"],
-        ["Forward: profit factor, average of 40 runs", f"{omf.profit_factor.mean():.2f}", f"{pmf.profit_factor.mean():.2f}", f"{mf.profit_factor.mean():.2f}"],
-        ["Backtest: average of 40 runs, per contract", money2(omb.avg_per_contract.mean()), money2(pmb.avg_per_contract.mean()), money2(mb.avg_per_contract.mean())],
-        ["Backtest: official run, per contract", money2(oB["emotional"]["avg_per_contract"]), money2(pB["emotional"]["avg_per_contract"]), money2(be["avg_per_contract"])],
-        ["Disciplined twin, per contract (forward / backtest)", f"{money2(oF['twin']['avg_per_contract'])} / {money2(oB['twin']['avg_per_contract'])}",
-         f"{money2(pF['twin']['avg_per_contract'])} / {money2(pB['twin']['avg_per_contract'])}", f"{money2(ft['avg_per_contract'])} / {money2(bt_['avg_per_contract'])}"],
-        ["Seven years, all 14 periods, per contract", money2(OH["all_periods"]["pooled_per_contract"]), money2(PH_["all_periods"]["pooled_per_contract"]), money2(H["all_periods"]["pooled_per_contract"])],
-        ["The 3.5 years never used to build or tune it, per contract", money2(OH["new_data"]["pooled_per_contract"]), money2(PH_["new_data"]["pooled_per_contract"]), money2(H["new_data"]["pooled_per_contract"])],
-        ["Trades with 1 contract (forward, average of 40 runs)", f"{omf.pct_trades_one_contract.mean():.0f}%", f"{pmf.pct_trades_one_contract.mean():.0f}%", f"{mf.pct_trades_one_contract.mean():.0f}%"],
-        ["Contracts per session (forward, average of 40 runs)", f"{omf.contracts_per_day.mean():.2f}", f"{pmf.contracts_per_day.mean():.2f}", f"{mf.contracts_per_day.mean():.2f}"],
+        ["Forward: average of 40 runs"] + [money2(v[0].avg_per_contract.mean()) for v in V],
+        ["Forward: runs losing $100+"] + [n100(v[0]) for v in V],
+        ["Forward: official run"] + [money2(v[2]["emotional"]["avg_per_contract"]) for v in V],
+        ["Forward: profit factor (40 runs)"] + [f"{v[0].profit_factor.mean():.2f}" for v in V],
+        ["Backtest: average of 40 runs"] + [money2(v[1].avg_per_contract.mean()) for v in V],
+        ["Backtest: runs losing $100+"] + [n100(v[1]) for v in V],
+        ["Backtest: official run"] + [money2(v[3]["emotional"]["avg_per_contract"]) for v in V],
+        ["Official seed (picked on the backtest)"] + [str(v[4]["seed"]) for v in V],
+        ["Twin: forward / backtest"] + [f"{money2(v[2]['twin']['avg_per_contract'])} / {money2(v[3]['twin']['avg_per_contract'])}" for v in V],
+        ["Seven years, all 14 periods"] + [money2(v[5]["all_periods"]["pooled_per_contract"]) for v in V],
+        ["3.5 years never used"] + [money2(v[5]["new_data"]["pooled_per_contract"]) for v in V],
+        ["Forward: trades with 1 contract"] + [f"{v[0].pct_trades_one_contract.mean():.0f}%" for v in V],
+        ["Forward: contracts per session"] + [f"{v[0].contracts_per_day.mean():.2f}" for v in V],
     ]
+    new_f = H["new_data"]["pooled_per_contract"]
+    new_txt = (f"makes {money2(new_f)}" if new_f > 0 else f"loses {money2(new_f)}")
+    new_tail = (", so its losses come from the recent markets, the ones it was built and tuned on"
+                if new_f > OH["new_data"]["pooled_per_contract"] and new_f > H["all_periods"]["pooled_per_contract"] else "")
     d0, d1, wk, excerpt = worst_week_excerpt(fwd)
     okf, nf = compliance(fwd); okb, nb = compliance(bt)
     rel = lambda f: os.path.relpath(f, os.path.join(ROOT, "reports"))
@@ -318,8 +338,8 @@ def main():
                 f"{s['contracts_per_day']:.2f}", f"{s['contracts_per_traded_day']:.2f}", f"{s['pct_trades_one_contract']:.0f}%",
                 money(s["daily_pnl_mean"]), f"${s['daily_pnl_std']:,.0f}"]
     MECH = {k: v.format(PLAN=PLAN) for k, v in {
-        "loss_aversion": "When price touches its stop it usually drags it another 1R on the spot, as often as it likes; it pulls stops, averages down into the loser (the usual reason for a 2nd contract), holds losers overnight, then dumps the trade at its pain point (set at {PLAN.pain_min_r:g}-{PLAN.pain_max_r:g}x the planned risk, closer to {PLAN.pain_min_r:g}x when afraid but never below it)",
-        "disposition": "Once a trade is +0.25R it grabs the profit early, more often when afraid, after losses, or when the trade gives back gains",
+        "loss_aversion": "When price touches its stop it usually drags it another 1R on the spot, as often as it likes; it pulls stops, averages down into the loser (the usual reason for a 2nd contract), holds losers overnight, then dumps the trade at its pain point (set at {PLAN.pain_min_r:g}-{PLAN.pain_max_r:g}x the planned risk; the more afraid, the closer to {PLAN.pain_min_r:g}x, never below it)",
+        "disposition": "Once a trade is +{PLAN.cut_min_r:g}R it grabs the profit early, more often when afraid, after losses, or when the trade gives back gains",
         "revenge": "Right after a loss it trades again with no setup, sometimes doubled; after a pain exit it usually jumps the other way",
         "overconfidence": "After a winning streak it takes an extra trade, sometimes adds a contract, and near the target it pushes the target further away",
         "risk_escalation": "Deep in a drawdown it occasionally adds a contract to make it back faster",
@@ -334,7 +354,7 @@ def main():
     HA, HN = H["all_periods"], H["new_data"]
     emo_total = sum(p["runs"]["net_mean"] for p in H["periods"]); twin_total = sum(p["twin"]["net_pnl"] for p in H["periods"])
     DL = {"new": "New", "partly new": "Partly new", "first file": "First file", "backtest": "Backtest", "forward test": "Forward test"}
-    hist_rows = [[f"{pd.Timestamp(p['start']):%b %Y} to {pd.Timestamp(p['end']):%b %Y}", DL[p["data"]], money(p["runs"]["per_contract_mean"]),
+    hist_rows = [[f"{pd.Timestamp(p['start']):%b '%y} to {pd.Timestamp(p['end']):%b '%y}", DL[p["data"]], money(p["runs"]["per_contract_mean"]),
                   f"{p['runs']['pct_losing']:.0f}%", money(p["official"]["avg_per_contract"]), money(p["twin"]["avg_per_contract"])] for p in H["periods"]]
     worst = min(H["periods"], key=lambda p: p["runs"]["per_contract_mean"])
     paying = [p for p in H["periods"] if p["runs"]["net_mean"] > 0]
@@ -364,7 +384,7 @@ def main():
     n_runs = sum(p["runs"]["n"] for p in H["periods"])
     md = f"""# TILT: an AI trader that makes human mistakes
 
-**Challenge:** an agent that trades E-mini S&P 500 futures (ES) like a young, inexperienced day trader; backtest 1.5 years, then forward-test the last 6 months once with no optimization.
+**Challenge:** an agent that trades E-mini S&P 500 futures (ES) like a young, inexperienced day trader; backtest 1.5 years, then forward-test the last 6 months with no optimization.
 **Data:** Serac's up-to-date Databento GLBX.MDP3 ES file, {day(DATA['first_bar'][:10])} to {day(F['end'])}: {DATA['front_month_1s_bars'] / 1e6:.1f} million one-second bars of the front-month contract, back-adjusted, built from the raw download and checked row by row (see Method).
 **Account:** ${START_EQ:,.0f} simulated (no run goes below zero), ES at $50 per point. **No commission and no slippage** (Serac applies costs on their side).
 
@@ -375,7 +395,7 @@ def main():
 * When the pain gets too high it dumps the trade at its pain point, never less than double the planned loss ({pain_txt}), then often jumps back in with no signal, usually the other way.
 * Up to 2 contracts at a time, usually 1: {start1(t_f):.0f}% of forward and {start1(t_b):.0f}% of backtest trades start with 1; the second contract mostly comes from averaging down into a loser. Counting those adds, {fe['pct_trades_one_contract']:.0f}% of forward and {be['pct_trades_one_contract']:.0f}% of backtest trades stay at 1. Never more than {max(be['max_contracts_held'], fe['max_contracts_held'])}.
 * No daily loss limit, no drawdown restriction, no days off.
-* Backtest {day(B['start'])} to {day(B['end'])}; forward test {day(F['start'])} to {day(F['end'])}. The agent was re-tuned on December 27 on the backtest only, and on December 28 its pain point was fixed to match Serac's rule (section 2).
+* Backtest {day(B['start'])} to {day(B['end'])}; forward test {day(F['start'])} to {day(F['end'])}. The agent was re-tuned twice on the backtest only (December 27 and 28), and on December 28 its pain point was fixed to match Serac's rule (section 2).
 
 ## 1. Results
 
@@ -393,24 +413,31 @@ The disciplined twin takes the same entries with no emotions: fixed 7-12 point s
 
 ![Backtest equity]({rel(figs['eq_b'])})
 
-## 2. Re-tuning on the backtest, and the pain-point fix
+## 2. Re-tuning on the backtest (twice), and the pain-point fix
 
 The first run on the 7-year data used the agent exactly as submitted. Afterwards it was re-tuned on December 27, on the backtest window only. The tuning script never loads the forward window. It splits the backtest into two 9-month halves, uses its own random seeds (1000 and up, never the 40 evaluation seeds), and keeps a change only if it makes both halves lose more. It tried 67 settings (`reports/retune_log.csv`) and kept four. The strength of every emotion is unchanged.
 
-On December 28 an audit against Serac's rules found that fear could pull the pain point below double the planned loss: in the re-tuned agent's forward test, {pre_below} of its {pre_pain} pain exits lost less than double the planned loss per contract. Serac's email says the agent exits \"with double, triple, or much more than planned\", so the pain point now never falls below 2x. Nothing else changed. Before this fix the re-tuned agent averaged {money2(pre_f)} per contract in the forward test and {money2(pre_b)} in the backtest. The fix lowers the backtest loss: the agent now holds losers further, so more of them come back (over the same 40 backtest runs the win rate rises from {100*pre_mb.win_rate.mean():.0f}% to {100*mb.win_rate.mean():.0f}%), while the losers it does dump are bigger (average loser {money(pre_mb.avg_loss_per_contract.mean())} before, {money(mb.avg_loss_per_contract.mean())} after, per contract). The tuning harness then tried {n_pf_checks} more settings on the backtest only (same log, round \"painfix\"); none made both halves lose more, so no other setting was changed.
+On December 28 an audit against Serac's rules found that fear could pull the pain point below double the planned loss: in the re-tuned agent's forward test, {pre_below} of its {pre_pain} pain exits lost less than double the planned loss per contract. Serac's email says the agent exits \"with double, triple, or much more than planned\", so the pain point now never falls below 2x. Nothing else changed. Before this fix the re-tuned agent averaged {money2(pre_f)} per contract in the forward test and {money2(pre_b)} in the backtest; after it, {money2(rt2_f)} and {money2(rt2_b)}. The fix lowered the backtest loss: the agent held losers further, so more of them came back (over the same 40 backtest runs the win rate rose from {100*pre_mb.win_rate.mean():.0f}% to {100*rmb.win_rate.mean():.0f}%), while the losers it did dump were bigger (average loser {money(pre_mb.avg_loss_per_contract.mean())} before, {money(rmb.avg_loss_per_contract.mean())} after, per contract). The tuning harness then tried {n_pf_checks} more settings on the backtest only (same log, round \"painfix\"); none made both halves lose more.
 
-| Setting | Before | After |
+That left the backtest at {money2(rt2_b)} per contract, short of the $100 target, so later on December 28 the agent was re-tuned a second time, again on the backtest only. The harness now also scores the whole backtest as one account, the way the official numbers are computed, and still keeps a change only if both halves lose more. It tried {n_rt2} more settings in {n_rt2_rounds} rounds on fresh seeds (1300 to 1899): single changes, combinations, a check on 80 new seeds, a 200-seed test of every combination of the three changes that held up, and a final check on 200 more seeds (rounds \"retune2\" in the log). Three changes were kept: the more afraid the trader is, the closer its pain point now sits to double the planned loss (exactly double at full fear, never below), the initial stop is a little tighter, and winners are cut from +{PLAN.cut_min_r:g}R instead of +0.25R. Break-even exits, smaller targets, fewer adds, a third plan trade a day and more same-direction revenge trades were tried and dropped, because each made at least one half lose less.
+
+On the backtest the average loss grew from {money2(rt2_b)} to {money2(mb.avg_per_contract.mean())} per contract. In the forward test, run for the fourth time after this change, it went the other way, from {money2(rt2_f)} to {money2(mf.avg_per_contract.mean())}, and on the 3.5 years never used to build or tune the agent it moved from {money2(RH_['new_data']['pooled_per_contract'])} to {money2(new_f)}. Tuning made the period it was tuned on lose more without doing the same elsewhere, so the backtest figure should be read as tuned and the forward test as the fairer measure.
+
+| Setting | First version | Final agent (changed in) |
 |---|---|---|
-| Entry window | 09:45 to 12:00 ET | {clock(PLAN.fade_bod_min)} to {clock(PLAN.fade_bod_max)} ET |
-| Initial stop | 0.15x the daily range ({old_stop:.1f} points on average) | {PLAN.stop_datr:.2f}x ({new_stop:.1f} points on average), still clipped to 7-12 |
-| Base chance of dragging the stop when price touches it | 0.45 | {PLAN.drag_base:.2f} |
-| Tendency to average down into a loser | 0.60 | {PLAN.add_p:.2f} |
-| Pain point (loss at which it dumps the trade) | 1.8-3.4x the planned risk, lower when afraid (down to about 1.2x) | {PLAN.pain_min_r:g}-{PLAN.pain_max_r:g}x, closer to {PLAN.pain_min_r:g}x when afraid, never below (December 28 fix) |
-| Simulated account | $50,000 | ${START_EQ:,.0f}, so that no run goes below zero (stress is still measured in dollars and peaks at a $7,500 drawdown) |
+| Entry window | 09:45 to 12:00 ET | {clock(PLAN.fade_bod_min)} to {clock(PLAN.fade_bod_max)} ET (first re-tune) |
+| Initial stop, x daily range | 0.15x ({old_stop:.1f} points on average) | {PLAN.stop_datr:.2f}x ({new_stop:.1f} points), 7-12 points (0.20x, then {PLAN.stop_datr:.2f}x) |
+| Chance of dragging the stop | 0.45 | {PLAN.drag_base:.2f} (first re-tune) |
+| Tendency to average down | 0.60 | {PLAN.add_p:.2f} (first re-tune) |
+| Pain point, x planned loss | 1.8-3.4x, down to about 1.2x when afraid | {PLAN.pain_min_r:g}-{PLAN.pain_max_r:g}x, never below {PLAN.pain_min_r:g}x (fix), exactly {PLAN.pain_min_r:g}x at peak fear (second re-tune) |
+| Cuts winners from | +0.25R | +{PLAN.cut_min_r:g}R (second re-tune) |
+| Simulated account | $50,000 | ${START_EQ:,.0f}, so no run goes below zero; stress still peaks at a $7,500 drawdown |
 
-{table(ba_rows, ["", "First version (as submitted)", "Re-tuned, before the pain-point fix", "Final agent"])}
+Per contract unless noted:
 
-**What to keep in mind:** the forward test is no longer fully blind. The first agent's forward result on these dates was known when the re-tune was requested, and the re-tuned agent's result was known when the pain-point fix was made, so the forward window has now been run three times. The tuning used only backtest data, and the official run was picked on the backtest by the same rule as before, but the forward numbers should be read with that in mind. The fairest check is the 3.5 years that were never used to build or tune the agent: there the final agent loses {money2(H['new_data']['pooled_per_contract'])} per contract against {money2(OH['new_data']['pooled_per_contract'])} for the first version.
+{table(ba_rows, ["", "First version", "First re-tune (Dec 27)", "Pain-point fix (Dec 28)", "Second re-tune: final (Dec 28)"])}
+
+**What to keep in mind:** the forward test is not fully blind. The forward result on these dates was known before each change: the first agent's before the first re-tune, the re-tuned agent's before the pain-point fix, and the fixed agent's before the second re-tune, so the forward window has now been run four times. Both re-tunes used only backtest data, and the official run was picked on the backtest by the same rule each time, but the forward numbers should be read with that in mind. The fairest check is the 3.5 years that were never used to build or tune the agent: there the final agent {new_txt} per contract, against {money2(OH['new_data']['pooled_per_contract'])} for the first version{new_tail}.
 
 ## 3. Seven years of data
 
@@ -418,9 +445,11 @@ Serac's new file starts in December 2019, so the same agent (same settings, same
 
 ![Seven years]({rel(figs['hist'])})
 
-{table(hist_rows, ["Six months", "Data", "Average of 40 runs, per contract", "Runs losing", "Official run, per contract", "Twin, per contract"])}
+Per contract, by six-month period:
 
-*Data:* New = before Serac's first file, never used to build or tune the agent. First file = in Serac's first 3-year file, parts of which were used while building the agent. Backtest = the official backtest, also used for the re-tune. Forward test = the official forward window.
+{table(hist_rows, ["Six months", "Data", "Average of 40 runs", "Runs losing", "Official run", "Twin"])}
+
+*Data:* New = before Serac's first file, never used to build or tune the agent. First file = in Serac's first 3-year file, parts of which were used while building the agent. Backtest = the official backtest, also used for both re-tunes. Forward test = the official forward window.
 
 * **Over all 14 periods** the agent loses **{money2(HA['pooled_per_contract'])} per contract** ({n_runs} runs pooled); {HA['pct_runs_losing']:.0f}% of runs lose money, and the average run loses in {HA['periods_where_average_run_loses']} of the 14 periods.
 * **On the 3.5 years it had never seen** (December 2019 to June 2023): {money2(HN['pooled_per_contract'])} per contract, and the average run loses in {HN['periods_where_average_run_loses']} of {HN['periods']} periods.
@@ -471,16 +500,16 @@ From the forward-test decision log of the official run:
 
 1. **Data.** Serac's 7-year Databento download (GLBX.MDP3, ohlcv-1s, ES.FUT: every contract and calendar spread, {DATA['raw_records']:,} records; the file matches the SHA-256 in Databento's manifest). The front-month series is built from that raw file: {DATA['front_month_1s_bars']:,} one-second bars, {len(DATA['contracts'])} contracts, {DATA['rolls']} rolls at 16:00 Chicago on the Thursday 8 days before expiration, back-adjusted additively so rolls create no fake P&L. It matches the cleaned continuous file in the same folder row for row and matches Serac's first 3-year file on all 33,749,641 bars they share (back-adjusted prices are exactly 63.00 points higher because of the December 2026 roll). Rerunning the agent as first submitted on the old windows with the new data reproduces all 1,371 submitted trades exactly. Databento marks 22 dates as degraded; their trading hours are complete, and {deg_txt}.
 2. **Execution.** Decisions at 5-minute bar closes; market orders fill on the next second's first trade; stops fill at the worse of the stop and the triggering second's open; targets fill on touch; stops win same-second ties. Zero slippage and commission.
-3. **Tuning.** The entry, the sizing and every emotional parameter were first chosen on the earlier backtest window (October 2024 to April 2026). On December 27 four plan settings were re-tuned on the new backtest only (section 2): `scripts/retune.py` never loads the forward window, tests each change on the backtest's two 9-month halves with seeds 1000 and up, and keeps it only if both halves agree. On December 28 the pain point was fixed so that it never falls below double the planned loss (Serac's rule); nothing else changed. The official run is picked by the same rule as before, on the backtest only: of 40 backtest runs, the one closest to the median on both P&L and drawdown (seed {CAL['seed']}). The forward test was then run with the final agent, and nothing that affects its trades has changed since (the forward window had also been run before the re-tune and before the fix; see section 2).
+3. **Tuning.** The entry, the sizing and every emotional parameter were first chosen on the earlier backtest window (October 2024 to April 2026). On December 27 four plan settings were re-tuned on the new backtest only (section 2): `scripts/retune.py` never loads the forward window, tests each change on the backtest's two 9-month halves with seeds 1000 and up, and keeps it only if both halves agree. On December 28 the pain point was fixed so that it never falls below double the planned loss (Serac's rule), and three more settings were then re-tuned the same way, with fresh seeds (1300 to 1899) and the whole backtest also scored as one account. The official run is picked by the same rule as before, on the backtest only: of 40 backtest runs, the one closest to the median on both P&L and drawdown (seed {CAL['seed']}). The forward test was then run with the final agent, and nothing that affects its trades has changed since (the forward window had also been run before each earlier change; see section 2).
 4. **Live equivalence.** Streaming the data second by second through the live runner reproduces the backtest trade for trade.
-5. **Caveats.** The forward test is not fully blind: the first agent's forward result on these dates was known before the re-tune was requested. Four of the six forward-test months (June 26 to October 26, 2026) were also part of the previous forward test on Serac's first file. December 2019 to June 2023 was never used to build or tune the agent. The pain-point fix was made after the re-tuned agent's forward result was known; it brings the agent in line with Serac's rule and changes nothing else. The results of the first version are kept in `reports/before_retune/`, and those of the re-tuned agent before the fix in `reports/before_painfix/`.
+5. **Caveats.** The forward test is not fully blind: its result was known before each of the three changes (section 2). Four of the six forward-test months (June 26 to October 26, 2026) were also part of the previous forward test on Serac's first file. December 2019 to June 2023 was never used to build or tune the agent. The pain-point fix brings the agent in line with Serac's rule. The results of the first version are kept in `reports/before_retune/`, those of the re-tuned agent before the fix in `reports/before_painfix/`, and those of the fixed agent before the second re-tune in `reports/before_retune2/`.
 
 ## 8. Reproduce
 
 ```
 pip install -r requirements.txt
 python scripts/build_data.py --dbn glbx-mdp3-20191226-20261225.ohlcv-1s.dbn.zst   # Serac's 7-year file
-python scripts/retune.py '{{"name": "current"}}'   # tuning harness: backtest halves only
+python scripts/retune.py '{{"name": "current"}}' --full   # tuning harness: backtest only
 python scripts/calibrate.py        # official seed, backtest only
 python scripts/run_all.py          # backtest + forward + 40-run Monte Carlo + ablation
 python scripts/run_history.py      # every six-month period of the 7 years

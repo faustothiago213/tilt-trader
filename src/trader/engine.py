@@ -332,8 +332,8 @@ class Simulation:
                            target=self.real(pos.target, i), upnl=fmt_money(upnl))
                 return
             # --- cuts winners short -------------------------------------------------------------------
-            if r >= 0.25:
-                p = B.disposition * (0.10 + 0.35 * psy.fear + 0.15 * min(psy.loss_streak, 3) / 3 + 0.30 * giveback)
+            if r >= P.cut_min_r:
+                p = B.disposition * (P.cut_base + 0.35 * psy.fear + 0.15 * min(psy.loss_streak, 3) / 3 + 0.30 * giveback)
                 if rng.random() < p:
                     pos.tags.add("disposition"); pos.exit_tags.append("disposition"); self.fire("disposition")
                     self._close(i, market_fill(self.m, self.m.bar_i0[i], -pos.side), "cut_winner", say=False)
@@ -491,7 +491,7 @@ class Simulation:
         # how much pain this trader can take on this trade before dumping it (in multiples of the planned risk)
         P = self.cfg.plan
         # fear pulls it toward double the planned loss, never below (Serac: "double, triple, or much more than planned")
-        pos.pain_r = P.pain_min_r + (self.rng.uniform(P.pain_min_r, P.pain_max_r) - P.pain_min_r) * (1 - 0.35 * psy.fear)
+        pos.pain_r = P.pain_min_r + (self.rng.uniform(P.pain_min_r, P.pain_max_r) - P.pain_min_r) * (1 - P.pain_fear_pull * psy.fear)
         tags = set(size_tags)
         bias_of_origin = {"fomo": "fomo", "revenge": "revenge", "overconfidence": "overconfidence"}.get(origin)
         if origin.startswith("mode:"):

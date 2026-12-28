@@ -72,8 +72,9 @@ Data: Serac's 7-year Databento ES file (1-second bars, Dec 26, 2019 - Dec 24, 20
 No commission or slippage.
 Backtest {B['start']} to {B['end']}; forward test {F['start']} to {F['end']} (the last 6 months).
 The agent was re-tuned on the backtest only (Dec 27, 2026). On Dec 28 its pain point was fixed to match
-Serac's rule (a pain exit never loses less than double the planned loss); nothing else changed. The forward
-window had been run before each change, so it is not fully blind (see the write-up).
+Serac's rule (a pain exit never loses less than double the planned loss), and it was then re-tuned a second
+time on the backtest only. The forward window had been run before each change, so it is not fully blind
+(see the write-up).
 
 TILT_writeup.pdf                  the write-up (start here)
 TILT_report.pdf                   full report with every chart and the decision log of the worst week
@@ -83,7 +84,7 @@ equity_curve_<period>.csv/.png    equity every 5 minutes (official run and twin)
 daily_pnl_<period>.csv            P/L, equity, trades and contracts per day
 forty_runs_<period>.csv           every metric for each of the 40 runs of the same agent
 seven_years_by_six_months.csv/.png  the same agent in every six-month period of the 7 years (fresh ${E0:,.0f} account each)
-retune_log.csv                    every setting tried while re-tuning, and after the pain-point fix (backtest halves only; forward data never used)
+retune_log.csv                    every setting tried in both re-tunes and after the pain-point fix (backtest only; forward data never used)
 """)
 shutil.make_archive(os.path.join(ROOT, "reports", "serac_submission"), "zip", OUT)
 print(stats[["period", "agent", "net_pnl", "avg_net_pnl_per_contract", "profit_factor", "win_pct", "peak_to_valley_drawdown",

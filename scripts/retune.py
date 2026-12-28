@@ -6,6 +6,10 @@ seeds (0-39) that calibrate.py and run_all.py use.
 
     python scripts/retune.py '{"name": "base"}' '{"name": "drag .6", "plan": {"drag_base": 0.6}}'
     python scripts/retune.py --file candidates.json --seeds 16
+    python scripts/retune.py --file candidates.json --seeds 40 --seed0 1300 --full
+
+--full also runs each seed over the whole backtest as one continuous account (the way calibrate.py and run_all.py
+score it), so the level of the loss can be read off directly. The keep-or-drop rule still uses the two halves.
 
 A candidate is {"name": ..., "plan": {PlanConfig overrides}, "bias": {BiasConfig overrides}}.
 """
@@ -21,12 +25,13 @@ from trader.metrics import summarize
 
 MID = "2025-09-26"                      # splits the 18-month backtest into two 9-month halves
 HALVES = {"H1": (BACKTEST_START, MID), "H2": (MID, FORWARD_START)}
+FULL = {"FULL": (BACKTEST_START, FORWARD_START)}  # the whole backtest as one account (still never the forward window)
 SEED0 = 1000
 _M = {}
 
 
-def _init():
-    for h, (a, b) in HALVES.items():
+def _init(full=False):
+    for h, (a, b) in {**HALVES, **(FULL if full else {})}.items():
         assert a >= BACKTEST_START and b <= FORWARD_START, "the forward window stays sealed"
         _M[h] = load_market(start=a, end=b)
 
@@ -53,10 +58,11 @@ def _job(args):
     return ci, h, seed, out
 
 
-def evaluate(cands, seeds=16, workers=4, seed0=SEED0):
+def evaluate(cands, seeds=16, workers=4, seed0=SEED0, full=False):
     assert seed0 >= 1000, "seeds 0-39 are kept for evaluation"
-    jobs = [(ci, c, h, seed0 + s) for ci, c in enumerate(cands) for h in HALVES for s in range(seeds)]
-    with ProcessPoolExecutor(workers, initializer=_init) as ex:
+    wins = list(HALVES) + (list(FULL) if full else [])
+    jobs = [(ci, c, h, seed0 + s) for ci, c in enumerate(cands) for h in wins for s in range(seeds)]
+    with ProcessPoolExecutor(workers, initializer=_init, initargs=(full,)) as ex:
         res = list(ex.map(_job, jobs, chunksize=2))
     rows = []
     for ci, c in enumerate(cands):
@@ -69,7 +75,13 @@ def evaluate(cands, seeds=16, workers=4, seed0=SEED0):
             row[f"{h}_pc_se"] = pc.std(ddof=1) / np.sqrt(len(pc))
             row[f"{h}_pf"] = np.mean([o["profit_factor"] for o in rr])
             tot_net += sum(o["net_pnl"] for o in rr); tot_q += sum(o["contracts_traded"] for o in rr)
-        allr = [o for (i, hh, s, o) in res if i == ci]
+        if full:
+            rr = [o for (i, hh, s, o) in res if i == ci and hh == "FULL"]
+            pc = np.array([o["avg_per_contract"] for o in rr])
+            row["FULL_pc"] = pc.mean()
+            row["FULL_pc_se"] = pc.std(ddof=1) / np.sqrt(len(pc))
+            row["FULL_1lot%"] = np.mean([o["pct_trades_one_contract"] for o in rr])
+        allr = [o for (i, hh, s, o) in res if i == ci and hh in HALVES]
         row["pooled_pc"] = tot_net / tot_q
         row["mean_pc"] = np.mean([o["avg_per_contract"] for o in allr])
         row["pf"] = np.mean([o["profit_factor"] for o in allr])
@@ -91,7 +103,8 @@ def evaluate(cands, seeds=16, workers=4, seed0=SEED0):
 
 
 def show(df):
-    cols = ["name", "H1_pc", "H1_pc_se", "H2_pc", "H2_pc_se", "mean_pc", "pooled_pc", "pf", "win%", "1lot%", "maxq", "c/day", "win$", "loss$", "pain", "exits%"]
+    cols = ["name", "H1_pc", "H1_pc_se", "H2_pc", "H2_pc_se", "mean_pc", "pooled_pc"] + [c for c in ("FULL_pc", "FULL_pc_se") if c in df] \
+        + ["pf", "win%", "1lot%", "maxq", "c/day", "win$", "loss$", "pain", "exits%"]
     with pd.option_context("display.width", 250, "display.max_columns", 30, "display.max_colwidth", 60):
         print(df[cols].round(1).to_string(index=False))
 
@@ -103,11 +116,12 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", type=int, default=16)
     ap.add_argument("--seed0", type=int, default=SEED0)
     ap.add_argument("--out")
+    ap.add_argument("--full", action="store_true", help="also score the whole backtest as one account")
     a = ap.parse_args()
     cands = [json.loads(x) for x in a.cands]
     if a.file:
         cands += json.load(open(a.file))
-    df = evaluate(cands, a.seeds, seed0=a.seed0)
+    df = evaluate(cands, a.seeds, seed0=a.seed0, full=a.full)
     show(df)
     if a.out:
         df.to_csv(a.out, index=False)

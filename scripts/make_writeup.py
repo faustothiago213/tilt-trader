@@ -32,7 +32,7 @@ body = markdown.markdown(src, extensions=["tables", "fenced_code"])
 body = re.sub(r"<table>.*?</table>", lambda m: m.group(0).replace("<table>", '<table style="break-inside: avoid">', 1)
               if re.search(r"<th>(Metric|Habit|Setting|Result)</th>", m.group(0)) else m.group(0), body, flags=re.S)
 html = f"""<!doctype html><html><head><meta charset="utf-8"><title>TILT write-up</title><style>
-@page {{ size: Letter; margin: 16mm 15mm; }}
+@page {{ size: Letter; margin: 14mm 15mm; }}
 body {{ font-family: Inter, system-ui, sans-serif; color: {INK}; font-size: 10pt; line-height: 1.4; }}
 h1 {{ font-size: 21pt; margin: 0 0 6px; }} h2 {{ font-size: 13.5pt; margin: 20px 0 6px; border-bottom: 1px solid {GRID}; padding-bottom: 3px; }}
 h1 + p {{ color: {MUTED}; margin-top: 0; }}
@@ -42,7 +42,7 @@ th {{ color: {MUTED}; font-weight: 600; }}
 img {{ width: 100%; margin: 4px 0 8px; }} code {{ font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; }}
 tr, img {{ page-break-inside: avoid; }} h2 {{ page-break-after: avoid; break-after: avoid; }}
 p:has(+ table), p:not(:has(img)):has(+ p > img), p:has(+ ul), p:has(+ ol) {{ break-after: avoid; }}
-img {{ max-height: 2.6in; object-fit: contain; }}
+img {{ max-height: 2.4in; object-fit: contain; }}
 a {{ color: #3c6fb0; }} </style></head><body>{body}</body></html>"""
 hp = os.path.join(ROOT, "reports", "TILT_writeup.html")
 open(hp, "w").write(html)

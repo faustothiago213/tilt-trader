@@ -25,28 +25,28 @@
  ],
  "effect": {
   "backtest_emotional": {
-   "trades": 320,
+   "trades": 348,
    "trades_touching_degraded_dates": 0,
-   "per_contract_all": -68.63,
-   "per_contract_without": -68.63
+   "per_contract_all": -116.44,
+   "per_contract_without": -116.44
   },
   "backtest_twin": {
-   "trades": 326,
+   "trades": 334,
    "trades_touching_degraded_dates": 0,
-   "per_contract_all": -39.61,
-   "per_contract_without": -39.61
+   "per_contract_all": -49.1,
+   "per_contract_without": -49.1
   },
   "forward_emotional": {
-   "trades": 143,
+   "trades": 148,
    "trades_touching_degraded_dates": 0,
-   "per_contract_all": -129.56,
-   "per_contract_without": -129.56
+   "per_contract_all": -107.12,
+   "per_contract_without": -107.12
   },
   "forward_twin": {
-   "trades": 141,
+   "trades": 143,
    "trades_touching_degraded_dates": 0,
-   "per_contract_all": -127.39,
-   "per_contract_without": -127.39
+   "per_contract_all": -101.66,
+   "per_contract_without": -101.66
   }
  }
 }

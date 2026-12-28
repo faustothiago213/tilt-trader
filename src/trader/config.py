@@ -16,6 +16,11 @@ Each change had to move both halves of the backtest the same way. Bias intensiti
 
 Rule fix on Dec 28, 2026 (audit against Serac's Nov 3 email, "it may exit with double, triple, or much more than
 planned"): the pain point never falls below 2x the planned loss. Before, fear could pull it down to about 1.2x.
+
+Second re-tune on Dec 28, 2026 at the user's request (the fix had taken the backtest to -$68.77 per contract, short of
+Tyson's $100): again on the backtest window only, with fresh tuning seeds (1300-1899), keeping a change only if both
+halves lost more. Kept: fear pulls the pain point all the way to 2x when the trader is most afraid (pain_fear_pull
+0.35 -> 1.0, still never below 2x), initial stop 0.17 x daily ATR (was 0.20), winners cut from +0.15R (was +0.25R).
 """
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
@@ -50,7 +55,7 @@ class PlanConfig:
     stop_cap_datr: float = 0.25       # "orb": stop = min(opening range, 0.25 x daily ATR) before the 7-12 clip
     bracket_min: float = 7.0          # Serac rule: every initial stop and target is 7-12 points
     bracket_max: float = 12.0
-    stop_datr: float = 0.20           # "fade"/"chase": initial stop = 0.20 x daily ATR, clipped to 7-12 points (was 0.15)
+    stop_datr: float = 0.17           # "fade"/"chase": initial stop = 0.17 x daily ATR, clipped to 7-12 points (0.15, then 0.20)
     target_r: float = 1.2             # initial target = 1.2 x stop distance (also clipped to 7-12)
     max_stop_drag_r: float | None = None   # None = stops can be dragged as far as the trader likes (Tyson, Dec 20)
     flatten_bar: int = 76             # decision at the close of the 15:50 bar -> flat by 15:55
@@ -61,7 +66,11 @@ class PlanConfig:
     pain_min_r: float = 2.0           # pain point: the loss (in multiples of planned risk) at which it dumps the trade;
                                       # never below double the planned loss (Serac: "double, triple, or much more")
     pain_max_r: float = 3.4
+    pain_fear_pull: float = 1.0       # how strongly fear pulls the pain point down toward pain_min_r (1.0: at full fear it
+                                      # dumps at exactly 2x; was 0.35)
     breakeven_p: float = 0.00         # chance per bar of switching to "just get me out at break-even" after a deep drawdown
+    cut_min_r: float = 0.15           # cuts winners short once the open profit reaches this many R (was 0.25)
+    cut_base: float = 0.10            # base chance per 5-minute bar of grabbing that small profit (fear and losses add to it)
     add_p: float = 1.00               # averaging-down propensity (the usual source of a 2nd contract; was 0.60)
     add_at_r: float = 0.8             # averages down once the trade is this many R underwater
     size_up_p: float = 0.08           # chance an emotion actually adds the second contract when it pushes for one

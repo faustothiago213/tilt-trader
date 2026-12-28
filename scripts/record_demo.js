@@ -49,7 +49,7 @@ const W = 1440, H = 900;
 
   await card(`<h1>TILT</h1>An AI agent that day-trades E-mini S&amp;P 500 futures like an <em>inexperienced human</em>.<br>
     It has one simple written plan. Fear, hope and ego get in the way.<br><br>
-    <small>Forward test on the last 6 months of Serac's 7-year ES data (${d(F.start)} to ${d(F.end)}). Simulated $${E0.toLocaleString('en-US')} account, no commission or slippage.<br>The agent was re-tuned on the backtest only, and its pain point was then fixed to Serac's rule: a pain exit never loses less than double the plan.</small>`, 9000);
+    <small>Forward test on the last 6 months of Serac's 7-year ES data (${d(F.start)} to ${d(F.end)}). Simulated $${E0.toLocaleString('en-US')} account, no commission or slippage.<br>The agent was re-tuned twice on the backtest only, and its pain point was fixed to Serac's rule: a pain exit never loses less than double the plan.</small>`, 9000);
 
   await cap('<b>Day one.</b> The plan: pick the top or bottom of a stretched morning move, with a 7 to 12 point stop and target.<small>Watch the inner voice (right) and the emotion gauges as the trade goes wrong.</small>');
   await speed(3); await play(); await page.waitForTimeout(9000); await speed(10);

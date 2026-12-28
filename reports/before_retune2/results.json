@@ -1,0 +1,613 @@
+{
+ "official_seed": 24,
+ "forward_start": "2026-06-26",
+ "periods": {
+  "backtest": {
+   "start": "2024-12-26",
+   "end": "2026-06-25",
+   "emotional": {
+    "name": "emotional",
+    "start_equity": 100000.0,
+    "trades": 320,
+    "net_pnl": -31087.5,
+    "avg_trade": -97.15,
+    "avg_per_contract": -68.63,
+    "loss_rate": 0.281,
+    "sessions": 387,
+    "contracts_per_day": 1.17,
+    "contracts_per_traded_day": 2.06,
+    "max_contracts_held": 2,
+    "pct_trades_one_contract": 58.4,
+    "avg_win_per_contract": 499.73,
+    "avg_loss_per_contract": -1113.75,
+    "largest_loss_per_contract": -3675.0,
+    "daily_pnl_mean": -80.33,
+    "daily_pnl_std": 1340.37,
+    "green_days": 143,
+    "red_days": 74,
+    "win_rate": 0.719,
+    "avg_win": 676.09,
+    "avg_loss": -2073.19,
+    "profit_factor": 0.83,
+    "max_drawdown": 45500.0,
+    "max_drawdown_pct": 45.5,
+    "end_equity": 68912.5,
+    "commissions": 0.0,
+    "contracts_traded": 453,
+    "avg_contracts": 1.42,
+    "days_traded": 220,
+    "worst_day": -10100.0,
+    "best_day": 3325.0,
+    "sharpe_daily": -0.95,
+    "lockout_days": 0,
+    "overnight_holds": 16,
+    "bias_counts": {
+     "revenge": 41,
+     "loss_aversion": 426,
+     "disposition": 99,
+     "overconfidence": 14,
+     "risk_escalation": 8
+    },
+    "bias_damage": {
+     "other": 0.0,
+     "revenge": -3362.5,
+     "loss_aversion": -26631.25,
+     "disposition": 8956.25,
+     "overconfidence": -1350.0,
+     "risk_escalation": 650.0
+    },
+    "by_origin": {
+     "overconfidence": {
+      "count": 4,
+      "sum": -3412.5,
+      "mean": -853.12
+     },
+     "plan": {
+      "count": 275,
+      "sum": -22800.0,
+      "mean": -82.91
+     },
+     "revenge": {
+      "count": 41,
+      "sum": -4875.0,
+      "mean": -118.9
+     }
+    },
+    "exit_reasons": {
+     "target": 126,
+     "cut_winner": 99,
+     "panic": 55,
+     "eod": 27,
+     "stop": 13
+    }
+   },
+   "twin": {
+    "name": "disciplined_twin",
+    "start_equity": 100000.0,
+    "trades": 326,
+    "net_pnl": -12912.5,
+    "avg_trade": -39.61,
+    "avg_per_contract": -39.61,
+    "loss_rate": 0.555,
+    "sessions": 387,
+    "contracts_per_day": 0.84,
+    "contracts_per_traded_day": 1.48,
+    "max_contracts_held": 1,
+    "pct_trades_one_contract": 100.0,
+    "avg_win_per_contract": 585.09,
+    "avg_loss_per_contract": -540.06,
+    "largest_loss_per_contract": -600.0,
+    "daily_pnl_mean": -33.37,
+    "daily_pnl_std": 523.44,
+    "green_days": 102,
+    "red_days": 93,
+    "win_rate": 0.445,
+    "avg_win": 585.09,
+    "avg_loss": -540.06,
+    "profit_factor": 0.87,
+    "max_drawdown": 28650.0,
+    "max_drawdown_pct": 28.65,
+    "end_equity": 87087.5,
+    "commissions": 0.0,
+    "contracts_traded": 326,
+    "avg_contracts": 1.0,
+    "days_traded": 220,
+    "worst_day": -1200.0,
+    "best_day": 1200.0,
+    "sharpe_daily": -1.01,
+    "lockout_days": 0,
+    "overnight_holds": 0,
+    "bias_counts": {},
+    "bias_damage": {
+     "other": 0.0
+    },
+    "by_origin": {
+     "plan": {
+      "count": 326,
+      "sum": -12912.5,
+      "mean": -39.61
+     }
+    },
+    "exit_reasons": {
+     "stop": 181,
+     "target": 143,
+     "eod": 2
+    }
+   },
+   "monte_carlo": {
+    "net_pnl": {
+     "mean": -31816.25,
+     "median": -32631.25,
+     "p10": -51890.0,
+     "p90": -11667.5,
+     "min": -67812.5,
+     "max": 15337.5
+    },
+    "avg_per_contract": {
+     "mean": -68.77,
+     "median": -70.85,
+     "p10": -109.63,
+     "p90": -25.33,
+     "min": -147.1,
+     "max": 34.54
+    },
+    "profit_factor": {
+     "mean": 0.84,
+     "median": 0.82,
+     "p10": 0.75,
+     "p90": 0.93,
+     "min": 0.68,
+     "max": 1.1
+    },
+    "win_rate": {
+     "mean": 0.72,
+     "median": 0.72,
+     "p10": 0.7,
+     "p90": 0.73,
+     "min": 0.69,
+     "max": 0.75
+    },
+    "max_drawdown": {
+     "mean": 46840.94,
+     "median": 45800.0,
+     "p10": 32502.5,
+     "p90": 59450.0,
+     "min": 25487.5,
+     "max": 82162.5
+    },
+    "trades": {
+     "mean": 325.25,
+     "median": 325.5,
+     "p10": 316.9,
+     "p90": 332.0,
+     "min": 314.0,
+     "max": 336.0
+    },
+    "contracts_traded": {
+     "mean": 461.1,
+     "median": 460.0,
+     "p10": 449.9,
+     "p90": 475.0,
+     "min": 443.0,
+     "max": 477.0
+    },
+    "contracts_per_day": {
+     "mean": 1.19,
+     "median": 1.19,
+     "p10": 1.16,
+     "p90": 1.23,
+     "min": 1.14,
+     "max": 1.23
+    },
+    "contracts_per_traded_day": {
+     "mean": 2.09,
+     "median": 2.09,
+     "p10": 2.04,
+     "p90": 2.15,
+     "min": 2.01,
+     "max": 2.17
+    },
+    "pct_trades_one_contract": {
+     "mean": 58.23,
+     "median": 58.3,
+     "p10": 56.48,
+     "p90": 61.12,
+     "min": 55.0,
+     "max": 61.5
+    },
+    "avg_win_per_contract": {
+     "mean": 499.41,
+     "median": 499.1,
+     "p10": 487.1,
+     "p90": 512.76,
+     "min": 472.68,
+     "max": 516.61
+    },
+    "avg_loss_per_contract": {
+     "mean": -1110.77,
+     "median": -1113.63,
+     "p10": -1156.44,
+     "p90": -1062.95,
+     "min": -1186.79,
+     "max": -1014.64
+    },
+    "largest_loss_per_contract": {
+     "mean": -1930.47,
+     "median": -1890.62,
+     "p10": -1950.0,
+     "p90": -1812.5,
+     "min": -3675.0,
+     "max": -1787.5
+    },
+    "daily_pnl_mean": {
+     "mean": -82.21,
+     "median": -84.32,
+     "p10": -134.09,
+     "p90": -30.15,
+     "min": -175.23,
+     "max": 39.63
+    },
+    "daily_pnl_std": {
+     "mean": 1296.66,
+     "median": 1292.45,
+     "p10": 1213.93,
+     "p90": 1382.2,
+     "min": 1091.53,
+     "max": 1564.58
+    },
+    "n_runs": 40,
+    "pct_profitable": 2.5,
+    "pct_runs_100_or_more_per_contract": 12.5,
+    "pooled_per_contract": -69.0,
+    "official_seed_rank": 21
+   },
+   "ablation": {
+    "ALL": {
+     "label": "All biases removed (= disciplined twin)",
+     "mean_pnl_without": -12912.5,
+     "mean_dd_without": 28650.0,
+     "mean_per_contract_without": -39.61,
+     "cost": 18903.75
+    },
+    "loss_aversion": {
+     "label": "Lets losers run",
+     "mean_pnl_without": -15657.5,
+     "mean_dd_without": 28638.12,
+     "mean_per_contract_without": -34.87,
+     "cost": 16158.75
+    },
+    "disposition": {
+     "label": "Cuts winners short",
+     "mean_pnl_without": -25636.88,
+     "mean_dd_without": 45300.62,
+     "mean_per_contract_without": -53.85,
+     "cost": 6179.38
+    },
+    "revenge": {
+     "label": "Revenge trading",
+     "mean_pnl_without": -41330.31,
+     "mean_dd_without": 53407.5,
+     "mean_per_contract_without": -102.14,
+     "cost": -9514.06
+    },
+    "overconfidence": {
+     "label": "Overconfidence",
+     "mean_pnl_without": -37984.06,
+     "mean_dd_without": 50574.69,
+     "mean_per_contract_without": -83.54,
+     "cost": -6167.81
+    },
+    "risk_escalation": {
+     "label": "Escalates risk",
+     "mean_pnl_without": -36615.31,
+     "mean_dd_without": 50825.0,
+     "mean_per_contract_without": -79.0,
+     "cost": -4799.06
+    }
+   }
+  },
+  "forward": {
+   "start": "2026-06-26",
+   "end": "2026-12-24",
+   "emotional": {
+    "name": "emotional",
+    "start_equity": 100000.0,
+    "trades": 143,
+    "net_pnl": -27337.5,
+    "avg_trade": -191.17,
+    "avg_per_contract": -129.56,
+    "loss_rate": 0.301,
+    "sessions": 130,
+    "contracts_per_day": 1.62,
+    "contracts_per_traded_day": 2.32,
+    "max_contracts_held": 2,
+    "pct_trades_one_contract": 52.4,
+    "avg_win_per_contract": 550.56,
+    "avg_loss_per_contract": -1300.29,
+    "largest_loss_per_contract": -1931.25,
+    "daily_pnl_mean": -210.29,
+    "daily_pnl_std": 1740.72,
+    "green_days": 59,
+    "red_days": 31,
+    "win_rate": 0.699,
+    "avg_win": 775.0,
+    "avg_loss": -2438.08,
+    "profit_factor": 0.74,
+    "max_drawdown": 32150.0,
+    "max_drawdown_pct": 32.15,
+    "end_equity": 72662.5,
+    "commissions": 0.0,
+    "contracts_traded": 211,
+    "avg_contracts": 1.48,
+    "days_traded": 91,
+    "worst_day": -6525.0,
+    "best_day": 2850.0,
+    "sharpe_daily": -1.92,
+    "lockout_days": 0,
+    "overnight_holds": 2,
+    "bias_counts": {
+     "revenge": 29,
+     "loss_aversion": 214,
+     "disposition": 41,
+     "overconfidence": 7,
+     "risk_escalation": 4
+    },
+    "bias_damage": {
+     "other": 0.0,
+     "revenge": -2587.5,
+     "loss_aversion": -19029.17,
+     "disposition": 5683.33,
+     "overconfidence": -216.67,
+     "risk_escalation": 12.5
+    },
+    "by_origin": {
+     "overconfidence": {
+      "count": 3,
+      "sum": -3962.5,
+      "mean": -1320.83
+     },
+     "plan": {
+      "count": 111,
+      "sum": -18887.5,
+      "mean": -170.16
+     },
+     "revenge": {
+      "count": 29,
+      "sum": -4487.5,
+      "mean": -154.74
+     }
+    },
+    "exit_reasons": {
+     "target": 57,
+     "cut_winner": 41,
+     "panic": 32,
+     "stop": 7,
+     "eod": 6
+    }
+   },
+   "twin": {
+    "name": "disciplined_twin",
+    "start_equity": 100000.0,
+    "trades": 141,
+    "net_pnl": -17962.5,
+    "avg_trade": -127.39,
+    "avg_per_contract": -127.39,
+    "loss_rate": 0.617,
+    "sessions": 130,
+    "contracts_per_day": 1.08,
+    "contracts_per_traded_day": 1.55,
+    "max_contracts_held": 1,
+    "pct_trades_one_contract": 100.0,
+    "avg_win_per_contract": 581.48,
+    "avg_loss_per_contract": -567.39,
+    "largest_loss_per_contract": -600.0,
+    "daily_pnl_mean": -138.17,
+    "daily_pnl_std": 611.52,
+    "green_days": 33,
+    "red_days": 42,
+    "win_rate": 0.383,
+    "avg_win": 581.48,
+    "avg_loss": -567.39,
+    "profit_factor": 0.64,
+    "max_drawdown": 20362.5,
+    "max_drawdown_pct": 20.36,
+    "end_equity": 82037.5,
+    "commissions": 0.0,
+    "contracts_traded": 141,
+    "avg_contracts": 1.0,
+    "days_traded": 91,
+    "worst_day": -1200.0,
+    "best_day": 1200.0,
+    "sharpe_daily": -3.59,
+    "lockout_days": 0,
+    "overnight_holds": 0,
+    "bias_counts": {},
+    "bias_damage": {
+     "other": 0.0
+    },
+    "by_origin": {
+     "plan": {
+      "count": 141,
+      "sum": -17962.5,
+      "mean": -127.39
+     }
+    },
+    "exit_reasons": {
+     "stop": 87,
+     "target": 54
+    }
+   },
+   "monte_carlo": {
+    "net_pnl": {
+     "mean": -31494.06,
+     "median": -29768.75,
+     "p10": -46531.25,
+     "p90": -18796.25,
+     "min": -69750.0,
+     "max": -12712.5
+    },
+    "avg_per_contract": {
+     "mean": -154.2,
+     "median": -151.5,
+     "p10": -226.34,
+     "p90": -92.09,
+     "min": -329.01,
+     "max": -64.53
+    },
+    "profit_factor": {
+     "mean": 0.69,
+     "median": 0.69,
+     "p10": 0.59,
+     "p90": 0.79,
+     "min": 0.47,
+     "max": 0.85
+    },
+    "win_rate": {
+     "mean": 0.69,
+     "median": 0.7,
+     "p10": 0.66,
+     "p90": 0.71,
+     "min": 0.62,
+     "max": 0.73
+    },
+    "max_drawdown": {
+     "mean": 34159.38,
+     "median": 33656.25,
+     "p10": 23912.5,
+     "p90": 48482.5,
+     "min": 17262.5,
+     "max": 69750.0
+    },
+    "trades": {
+     "mean": 142.93,
+     "median": 143.0,
+     "p10": 138.9,
+     "p90": 148.0,
+     "min": 135.0,
+     "max": 151.0
+    },
+    "contracts_traded": {
+     "mean": 203.47,
+     "median": 203.0,
+     "p10": 195.0,
+     "p90": 213.0,
+     "min": 188.0,
+     "max": 217.0
+    },
+    "contracts_per_day": {
+     "mean": 1.56,
+     "median": 1.56,
+     "p10": 1.5,
+     "p90": 1.64,
+     "min": 1.45,
+     "max": 1.67
+    },
+    "contracts_per_traded_day": {
+     "mean": 2.23,
+     "median": 2.23,
+     "p10": 2.14,
+     "p90": 2.34,
+     "min": 2.07,
+     "max": 2.36
+    },
+    "pct_trades_one_contract": {
+     "mean": 57.62,
+     "median": 57.95,
+     "p10": 53.3,
+     "p90": 61.03,
+     "min": 49.6,
+     "max": 65.2
+    },
+    "avg_win_per_contract": {
+     "mean": 523.04,
+     "median": 520.38,
+     "p10": 503.89,
+     "p90": 545.0,
+     "min": 485.44,
+     "max": 558.74
+    },
+    "avg_loss_per_contract": {
+     "mean": -1251.36,
+     "median": -1255.69,
+     "p10": -1301.73,
+     "p90": -1190.59,
+     "min": -1337.66,
+     "max": -1102.47
+    },
+    "largest_loss_per_contract": {
+     "mean": -1895.78,
+     "median": -1887.5,
+     "p10": -1956.25,
+     "p90": -1830.62,
+     "min": -2087.5,
+     "max": -1737.5
+    },
+    "daily_pnl_mean": {
+     "mean": -242.26,
+     "median": -228.99,
+     "p10": -357.93,
+     "p90": -144.59,
+     "min": -536.54,
+     "max": -97.79
+    },
+    "daily_pnl_std": {
+     "mean": 1689.84,
+     "median": 1701.72,
+     "p10": 1548.78,
+     "p90": 1852.0,
+     "min": 1413.84,
+     "max": 2012.84
+    },
+    "n_runs": 40,
+    "pct_profitable": 0.0,
+    "pct_runs_100_or_more_per_contract": 87.5,
+    "pooled_per_contract": -154.78,
+    "official_seed_rank": 27
+   },
+   "ablation": {
+    "ALL": {
+     "label": "All biases removed (= disciplined twin)",
+     "mean_pnl_without": -17962.5,
+     "mean_dd_without": 20362.5,
+     "mean_per_contract_without": -127.39,
+     "cost": 13531.56
+    },
+    "loss_aversion": {
+     "label": "Lets losers run",
+     "mean_pnl_without": -13942.81,
+     "mean_dd_without": 17149.38,
+     "mean_per_contract_without": -70.37,
+     "cost": 17551.25
+    },
+    "disposition": {
+     "label": "Cuts winners short",
+     "mean_pnl_without": -29321.88,
+     "mean_dd_without": 32998.44,
+     "mean_per_contract_without": -140.11,
+     "cost": 2172.19
+    },
+    "revenge": {
+     "label": "Revenge trading",
+     "mean_pnl_without": -28581.25,
+     "mean_dd_without": 30673.12,
+     "mean_per_contract_without": -171.68,
+     "cost": 2912.81
+    },
+    "overconfidence": {
+     "label": "Overconfidence",
+     "mean_pnl_without": -31806.56,
+     "mean_dd_without": 34632.81,
+     "mean_per_contract_without": -161.37,
+     "cost": -312.5
+    },
+    "risk_escalation": {
+     "label": "Escalates risk",
+     "mean_pnl_without": -31370.0,
+     "mean_dd_without": 34404.06,
+     "mean_per_contract_without": -156.13,
+     "cost": 124.06
+    }
+   }
+  }
+ }
+}
