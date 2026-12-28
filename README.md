@@ -91,6 +91,7 @@ scripts/
   run_history.py    every six-month period of the 7 years   make_report.py figures + REPORT
   make_submission.py exports for Serac                      make_writeup.py manager write-up PDF
   record_demo.js    demo video                              serve_live.py live dashboard server
+  try_sample.py     quick demo on made-up prices, no data needed
   retune.py         re-tuning harness (backtest only)       check_degraded.py trades on Databento's degraded days
 dashboard/       single-page dashboard (vendored lightweight-charts, Apache-2.0)
 reports/         results.json, trade CSVs, figures, REPORT, video, retune_log.csv,
@@ -98,7 +99,22 @@ reports/         results.json, trade CSVs, figures, REPORT, video, retune_log.cs
 tests/           unit + integration tests (pytest)
 ```
 
+## Try it without market data
+
+The market data is licensed and isn't in this repo, but you can watch the agent trade made-up prices in a few seconds:
+
+```bash
+git clone https://github.com/faustothiago213/tilt-trader
+cd tilt-trader
+pip install -r requirements.txt
+python scripts/try_sample.py
+```
+
+It prints the trader's thoughts, how often each habit fired, and how it compares with its disciplined twin. The prices are a random walk, so this shows how the agent behaves, not how it performs. The dials to play with are in `src/trader/config.py`.
+
 ## Run it
+
+These steps reproduce the results above and need Serac's data file.
 
 ```bash
 pip install -r requirements.txt
@@ -132,3 +148,11 @@ python scripts/serve_live.py --feed databento
 ```
 
 Add `--claude` (with `ANTHROPIC_API_KEY`) to let Claude voice the trader's thoughts.
+
+## Contributing
+
+Bug reports, questions and pull requests are welcome: [open an issue](https://github.com/faustothiago213/tilt-trader/issues). Please run `python -m pytest -q tests` before sending a pull request. The tests that need the licensed data are skipped if you don't have it.
+
+## License
+
+The code is under the [MIT License](LICENSE). The license doesn't cover the ES market data, which belongs to its providers and isn't included. The dashboard's copy of lightweight-charts keeps its own [Apache-2.0 license](dashboard/vendor/LICENSE).

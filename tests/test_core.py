@@ -148,3 +148,17 @@ def test_every_trade_starts_inside_the_rules():
         assert 7 <= abs(e["price"] - e["stop"]) <= 12 and 7 <= abs(e["target"] - e["price"]) <= 12
         assert e["origin"] in ("plan", "revenge", "overconfidence")
     assert max(t["qty"] for t in s.broker.trades) <= 2
+
+
+# ---------------------------------------------------------------- sample prices (no market data needed)
+def test_sample_market_runs_and_is_deterministic():
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+    from try_sample import sample_market
+    from trader.engine import Simulation
+    m = sample_market(days=10, seed=1)
+    a = Simulation(m, AgentConfig(seed=3), record=False).run()
+    b = Simulation(sample_market(days=10, seed=1), AgentConfig(seed=3), record=False).run()
+    assert m.bars.tdate.nunique() == 10 and a.broker.trades
+    assert a.broker.realized == b.broker.realized
+    twin = Simulation(m, AgentConfig(bias=BiasConfig.disciplined()), record=False).run()
+    assert not twin.counts and all(t["origin"] == "plan" for t in twin.broker.trades)
