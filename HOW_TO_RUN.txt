@@ -40,6 +40,8 @@ OPTION 2 - re-run the whole test yourself
   8. Open dashboard/index.html again to replay your own run.
   The settings in src/trader/config.py are the re-tuned ones (re-tuned on the backtest only;
   scripts/retune.py is the tuning harness and every setting tried is in reports/retune_log.csv).
+  Since Dec 28, 2026 the pain point never falls below double the planned loss, as Serac's rules
+  ask (pain_min_r = 2.0); the results from before that fix are in reports/before_painfix/.
 
 OPTION 3 - live demo (the agent trading as data streams in)
   After option 2:

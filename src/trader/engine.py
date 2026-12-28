@@ -16,6 +16,7 @@ Every decision is emitted as an event with the trader's thought, confidence and 
 trade carries the biases that shaped it so we can measure what each mistake cost.
 """
 from __future__ import annotations
+import math
 import random
 from collections import defaultdict
 import numpy as np
@@ -86,12 +87,12 @@ class Simulation:
         if self.record:
             self.events.append(dict(type=etype, t=t or self.t_close(i), **data))
 
-    def think(self, kind, i, conf=None, tags=(), at=None, **ctx):
+    def think(self, kind, i, conf=None, tags=(), at=None, template=None, **ctx):
         if not self.record:
             return
         ctx.setdefault("mode", self.psy.mode)
         ctx["emotions"] = self.psy.snapshot()
-        text = self.narr.say(kind, **ctx)
+        text = self.narr.say(template or kind, **ctx)   # template: wording only; the event keeps its kind
         self.emit("thought", i, t=at, kind=kind, text=text, tags=list(tags),
                   confidence=int(round(100 * clip(conf if conf is not None else self.psy.confidence))),
                   emotions=ctx["emotions"])
@@ -219,7 +220,8 @@ class Simulation:
             if pos.stop is not None and (risk_px is None or pos.side * (pos.stop - risk_px) >= 0):
                 stop, reason = pos.stop, "stop"
             if B.loss_aversion > 0 and getattr(pos, "pain_r", None):
-                pain_px = self._tick(pos.avg - pos.side * pos.pain_r * pos.plan_risk_pts)
+                raw = pos.avg - pos.side * pos.pain_r * pos.plan_risk_pts      # rounded away from the entry, so tick
+                pain_px = (math.floor(raw / TICK + 1e-9) if pos.side > 0 else math.ceil(raw / TICK - 1e-9)) * TICK  # rounding never cuts the pain short
                 if stop is None or pos.side * (pain_px - stop) > 0:      # the pain point comes before the (dragged) stop
                     stop, reason = pain_px, "panic"
             hit = walk(self.m, k0, i1, pos.side, stop, getattr(pos, "target", None))
@@ -488,7 +490,8 @@ class Simulation:
         pos.plan_target = target
         # how much pain this trader can take on this trade before dumping it (in multiples of the planned risk)
         P = self.cfg.plan
-        pos.pain_r = self.rng.uniform(P.pain_min_r, P.pain_max_r) * (1 - 0.35 * psy.fear)
+        # fear pulls it toward double the planned loss, never below (Serac: "double, triple, or much more than planned")
+        pos.pain_r = P.pain_min_r + (self.rng.uniform(P.pain_min_r, P.pain_max_r) - P.pain_min_r) * (1 - 0.35 * psy.fear)
         tags = set(size_tags)
         bias_of_origin = {"fomo": "fomo", "revenge": "revenge", "overconfidence": "overconfidence"}.get(origin)
         if origin.startswith("mode:"):
@@ -600,7 +603,9 @@ class Simulation:
             if came_back:
                 kind = "came_back"
             day_pnl = self.broker.realized - self.day_start_realized
-            self.think(kind, i, conf=self.psy.confidence, tags=rec["tags"], pnl=fmt_money(net if kind != "risk_desk" else day_pnl))
+            template = "target_hit" if (kind == "plan_exit_win" and reason == "target") else None   # not "closing bell" on a target fill
+            self.think(kind, i, conf=self.psy.confidence, tags=rec["tags"], template=template,
+                       pnl=fmt_money(net if kind != "risk_desk" else day_pnl))
         if reason == "risk_desk":
             self.day_locked = True
         self._after_trade(i, net)

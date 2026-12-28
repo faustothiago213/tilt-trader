@@ -26,7 +26,7 @@ T = {
     "overconf_entry": [
         "I've won {streak} in a row. I can read this tape now. {side_word} {qty} @ {price}. Trend filter? I don't need it.",
         "Honestly I'm just seeing it before it happens. {side_word} {qty} here, size up, this is easy money.",
-        "Another one. I'm in the zone. {side_word} {qty} contracts at {price}, rules are for people who can't read price.",
+        "Another one. I'm in the zone. {side_word} {qty} at {price}, rules are for people who can't read price.",
     ],
     "fomo_entry": [
         "It's ripping {dir_word} without me, {move} points in an hour! I can't miss this. Market {side_word} {qty} @ {price}.",
@@ -35,7 +35,7 @@ T = {
     ],
     "revenge_entry": [
         "That stop-out was a stop hunt. I'm getting that {lost} back right now. {side_word} {qty} @ {price}.",
-        "No way I'm ending the day red. {side_word} {qty} contracts, double up, one good trade fixes everything.",
+        "No way I'm ending the day red. {side_word} {qty} @ {price}, one good trade fixes everything.",
         "The market took {lost} from me. Fine. {side_word} {qty} @ {price}. It owes me.",
     ],
     "mode_entry": [
@@ -81,9 +81,13 @@ T = {
         "And that's why you never take the loss. {pnl}. Patience.",
         "Came all the way back, {pnl}. I knew it. I always know.",
     ],
-    "plan_exit_win": [
+    "target_hit": [
         "Target hit, exactly like the plan. {pnl}.",
+        "Target filled for {pnl}. Being patient actually paid.",
+    ],
+    "plan_exit_win": [
         "Closing bell exit, {pnl}. Being patient actually paid.",
+        "Out at the close for {pnl}. Green day, I'll take it.",
     ],
     "plan_exit_loss": [
         "Flat at the close, {pnl}. Choppy day.",

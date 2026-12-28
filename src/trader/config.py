@@ -3,7 +3,8 @@
 Serac challenge rules (Nov 3 email) and Tyson Jensen's changes (Dec 20) that these defaults encode:
   * one simple, always-consistent entry rule (the signal doesn't matter; what happens after entry does)
   * every trade starts with a 7-12 point stop and target; after entry the trader can drag either as far as it likes
-  * when the pain gets too high it exits for much more than planned, then jumps the other way with no signal
+  * when the pain gets too high it exits at double, triple or more the planned loss (never less than double),
+    then often jumps the other way with no signal
   * up to 2 ES contracts at a time, usually 1
   * no daily loss limit (more data if it keeps trading)
   * no slippage or commission (Serac applies costs on their side)
@@ -12,6 +13,9 @@ Serac challenge rules (Nov 3 email) and Tyson Jensen's changes (Dec 20) that the
 Re-tuned on Dec 27, 2026 at the user's request, on the backtest window only (scripts/retune.py, log in
 reports/retune_log.csv): entry window 09:35-11:00, stop 0.20 x daily ATR, drag_base 0.70, add_p 1.00.
 Each change had to move both halves of the backtest the same way. Bias intensities were not changed.
+
+Rule fix on Dec 28, 2026 (audit against Serac's Nov 3 email, "it may exit with double, triple, or much more than
+planned"): the pain point never falls below 2x the planned loss. Before, fear could pull it down to about 1.2x.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
@@ -54,7 +58,8 @@ class PlanConfig:
     max_plan_trades_per_day: int = 2
     # emotional reactions once in a trade
     drag_base: float = 0.70           # base chance of dragging the stop when price touches it (was 0.45)
-    pain_min_r: float = 1.8           # pain point: the loss (in multiples of planned risk) at which it dumps the trade
+    pain_min_r: float = 2.0           # pain point: the loss (in multiples of planned risk) at which it dumps the trade;
+                                      # never below double the planned loss (Serac: "double, triple, or much more")
     pain_max_r: float = 3.4
     breakeven_p: float = 0.00         # chance per bar of switching to "just get me out at break-even" after a deep drawdown
     add_p: float = 1.00               # averaging-down propensity (the usual source of a 2nd contract; was 0.60)
