@@ -4,7 +4,7 @@ The forward window (2026-06-26 onwards) is never loaded here. The backtest is sp
 is kept only when it moves both halves the same way. Tuning uses seeds 1000+, separate from the 40 evaluation
 seeds (0-39) that calibrate.py and run_all.py use.
 
-    python scripts/retune.py '{"name": "base"}' '{"name": "drag .6", "plan": {"drag_base": 0.6}}'
+    python scripts/retune.py '{"name": "base"}' '{"name": "stop .20", "plan": {"stop_datr": 0.20}}'
     python scripts/retune.py --file candidates.json --seeds 16
     python scripts/retune.py --file candidates.json --seeds 40 --seed0 1300 --full
 

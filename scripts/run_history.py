@@ -2,6 +2,10 @@
 7-year file. Each period is a fresh account of the configured size ($100,000), with the disciplined twin and
 40 random seeds; one account over all 7 years would sit far below zero.
 
+Each of the 40 runs starts every period with what that same run had learned by the end of the backtest
+(reports/learned_states.json, written by run_all.py) and keeps learning inside the period, as in the forward test.
+The same periods are also run from scratch (no experience at the start) as a check.
+
 Outputs: reports/history.json, reports/history_six_month_periods.csv
 """
 import os, sys, json
@@ -22,6 +26,8 @@ KEYS = ("net_pnl", "avg_per_contract", "profit_factor", "win_rate", "max_drawdow
         "contracts_per_day", "pct_trades_one_contract", "largest_loss_per_contract", "avg_win_per_contract", "avg_loss_per_contract")
 
 _M = {}
+STATES = json.load(open(os.path.join(ROOT, "reports", "learned_states.json")))
+
 def _init():
     full = load_market()
     for k, (a, b) in enumerate(zip(EDGES[:-1], EDGES[1:])):
@@ -31,10 +37,12 @@ def _init():
         _M[k] = market_from(full.bars[m], full.s_ts, full.s_open, full.s_high, full.s_low, full.s_close, full.offsets)
 
 def _job(args):
-    k, seed, twin = args
-    sim = Simulation(_M[k], AgentConfig(bias=BiasConfig.disciplined() if twin else BiasConfig(), seed=seed), record=False).run()
+    k, seed, twin, trained = args
+    state = STATES[str(seed)]["backtest_end"] if trained and not twin else None
+    sim = Simulation(_M[k], AgentConfig(bias=BiasConfig.disciplined() if twin else BiasConfig(), seed=seed), record=False,
+                     learner_state=state).run()
     r = summarize(sim)
-    return k, seed, twin, {x: float(r.get(x) or 0.0) for x in KEYS}
+    return k, seed, twin, {x: float(r.get(x) or 0.0) for x in KEYS}, trained
 
 def label(a, b):
     if b is not None and b <= FIRST_FILE_START:
@@ -49,9 +57,12 @@ def label(a, b):
 
 if __name__ == "__main__":
     _init()
-    jobs = [(k, s, False) for k in _M for s in range(N_SEEDS)] + [(k, SEED, True) for k in _M]
+    jobs = ([(k, s, False, True) for k in _M for s in range(N_SEEDS)] + [(k, SEED, True, False) for k in _M]
+            + [(k, s, False, False) for k in _M for s in range(N_SEEDS)])
     with ProcessPoolExecutor(4, initializer=_init) as ex:
-        res = list(ex.map(_job, jobs, chunksize=4))
+        allres = list(ex.map(_job, jobs, chunksize=4))
+    res = [r[:4] for r in allres if r[4] or r[2]]                     # trained runs + twin
+    scratch = [r[:4] for r in allres if not r[4] and not r[2]]        # from-scratch check
     rows, periods = [], []
     for k, m in _M.items():
         a, b = EDGES[k], EDGES[k + 1]
@@ -59,6 +70,9 @@ if __name__ == "__main__":
         off = next(r[3] for r in runs if r[1] == SEED)
         tw = next(r[3] for r in res if r[0] == k and r[2])
         pc = np.array([r[3]["avg_per_contract"] for r in runs])
+        sc = [r for r in scratch if r[0] == k]
+        sc_pooled = sum(r[3]["net_pnl"] for r in sc) / sum(r[3]["contracts_traded"] for r in sc)
+        sc_mean = float(np.mean([r[3]["avg_per_contract"] for r in sc]))
         net = np.array([r[3]["net_pnl"] for r in runs])
         pooled = net.sum() / sum(r[3]["contracts_traded"] for r in runs)
         p = dict(period=k + 1, start=str(m.bars.tdate.iloc[0]), end=str(m.bars.tdate.iloc[-1]), data=label(a, b or "2026-12-26"),
@@ -72,6 +86,8 @@ if __name__ == "__main__":
                            win_rate_mean=round(float(np.mean([r[3]["win_rate"] for r in runs])), 3),
                            contracts_per_day_mean=round(float(np.mean([r[3]["contracts_per_day"] for r in runs])), 2),
                            largest_loss_per_contract_mean=round(float(np.mean([r[3]["largest_loss_per_contract"] for r in runs])), 2)),
+                 from_scratch=dict(per_contract_mean=round(sc_mean, 2), per_contract_pooled=round(float(sc_pooled), 2),
+                                   net_mean=round(float(np.mean([r[3]["net_pnl"] for r in sc])), 2)),
                  per_seed=[dict(seed=r[1], **r[3]) for r in runs])
         periods.append(p)
         rows.append(dict(period=k + 1, start=p["start"], end=p["end"], data=p["data"],
@@ -81,9 +97,11 @@ if __name__ == "__main__":
                          official_net=off["net_pnl"], official_per_contract=off["avg_per_contract"], official_profit_factor=off["profit_factor"],
                          official_win_rate=off["win_rate"], official_trades=int(off["trades"]), official_contracts=int(off["contracts_traded"]),
                          official_largest_loss_per_contract=off["largest_loss_per_contract"],
-                         twin_net=tw["net_pnl"], twin_per_contract=tw["avg_per_contract"], twin_profit_factor=tw["profit_factor"]))
+                         twin_net=tw["net_pnl"], twin_per_contract=tw["avg_per_contract"], twin_profit_factor=tw["profit_factor"],
+                         from_scratch_avg_per_contract=p["from_scratch"]["per_contract_mean"]))
         print(f"{k + 1:2d} {p['start']} .. {p['end']} {p['data']:12s} runs: avg {p['runs']['per_contract_mean']:8.2f}/contract, "
-              f"{p['runs']['pct_losing']:5.1f}% losing | official {off['avg_per_contract']:8.2f} | twin {tw['avg_per_contract']:8.2f}", flush=True)
+              f"{p['runs']['pct_losing']:5.1f}% losing | official {off['avg_per_contract']:8.2f} | twin {tw['avg_per_contract']:8.2f}"
+              f" | from scratch {p['from_scratch']['per_contract_mean']:8.2f}", flush=True)
     df = pd.DataFrame(rows)
     df.to_csv(os.path.join(ROOT, "reports", "history_six_month_periods.csv"), index=False)
 
@@ -95,7 +113,9 @@ if __name__ == "__main__":
                     pooled_per_contract=round(net / con, 2), pct_runs_losing=round(100 * float(np.mean([r["net_pnl"] < 0 for r in allruns])), 1),
                     official_pooled_per_contract=round(sum(p["official"]["net_pnl"] for p in ps) / sum(p["official"]["contracts_traded"] for p in ps), 2),
                     twin_pooled_per_contract=round(sum(p["twin"]["net_pnl"] for p in ps) / sum(p["twin"]["contracts_traded"] for p in ps), 2),
-                    periods_emotional_worse_than_twin=int(sum(p["runs"]["net_mean"] < p["twin"]["net_pnl"] for p in ps)))
+                    periods_emotional_worse_than_twin=int(sum(p["runs"]["net_mean"] < p["twin"]["net_pnl"] for p in ps)),
+                    from_scratch_pooled_per_contract=round(sum(sum(r[3]["net_pnl"] for r in scratch if r[0] == p["period"] - 1) for p in ps)
+                                                           / sum(sum(r[3]["contracts_traded"] for r in scratch if r[0] == p["period"] - 1) for p in ps), 2))
     out = dict(official_seed=SEED, n_seeds=N_SEEDS, note=__doc__.strip(), first_file_start=FIRST_FILE_START,
                all_periods=agg(lambda p: True), new_data=agg(lambda p: p["data"] == "new"), periods=periods)
     json.dump(out, open(os.path.join(ROOT, "reports", "history.json"), "w"), indent=1)

@@ -1,4 +1,4 @@
-"""Build the write-up: figures (reports/figures/*.png), REPORT.md and REPORT.pdf.
+"""Build the report: figures (reports/figures/*.png), REPORT.md and REPORT.pdf.
 
 Run after scripts/run_all.py.
 """
@@ -9,8 +9,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+from matplotlib.ticker import PercentFormatter
 
-from trader.config import AgentConfig, BiasConfig, BIAS_LABELS
+from trader.config import AgentConfig, BiasConfig, LearnConfig, BIAS_LABELS
+from trader.learner import HABITS
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FIG = os.path.join(ROOT, "reports", "figures")
@@ -30,9 +32,8 @@ day = lambda d: f"{pd.Timestamp(d):%B} {pd.Timestamp(d).day}, {pd.Timestamp(d).y
 ACTIVE = BiasConfig().active()
 CFG = AgentConfig()
 START_EQ, PLAN = CFG.risk.start_equity, CFG.plan
-OLD = os.path.join(ROOT, "reports", "before_retune")
-PREFIX = os.path.join(ROOT, "reports", "before_painfix")   # re-tuned agent before the Dec 28 pain-point fix
-RT2 = os.path.join(ROOT, "reports", "before_retune2")      # agent after the pain-point fix, before the second re-tune
+OLD = os.path.join(ROOT, "reports", "before_retune")       # first version (Dec 26)
+RULES = os.path.join(ROOT, "reports", "before_learning")   # final rules version (Dec 28): hand-set habit chances
 clock = lambda bod: f"{9 + (30 + 5 * bod) // 60:02d}:{(30 + 5 * bod) % 60:02d}"
 
 
@@ -195,6 +196,43 @@ def fig_emotions(d):
     f = os.path.join(FIG, "emotions_forward.png"); fig.savefig(f); plt.close(fig); return f
 
 
+
+LEARN_SHOW = [("drag0", "Drags its stop at the first touch"), ("cut", "Grabs a small profit early"),
+              ("rev_flip1", "Flips the other way after a pain exit"), ("overnight", "Holds a losing day trade overnight"),
+              ("add", "Averages down on a loser"), ("size", "Doubles up to 2 contracts")]
+
+
+def fig_learning(lc, start):
+    """Chance of giving in at a calm moment, day by day: 40-run average, 10th-90th percentile, official run."""
+    fig, axes = plt.subplots(2, 3, figsize=(9.6, 4.9), sharex=True, sharey=True)
+    fwd0 = pd.Timestamp(R["periods"]["forward"]["start"])
+    for ax, (k, title) in zip(axes.flat, LEARN_SHOW):
+        d = lc[lc.habit == k].copy()
+        d["date"] = pd.to_datetime(d.date)
+        d = d.sort_values("date")
+        x = pd.DatetimeIndex([d.date.iloc[0] - pd.Timedelta(days=1)]).append(pd.DatetimeIndex(d.date))
+        m, lo, hi, off = (np.r_[start[k], d[c].to_numpy(float)] for c in ("mean", "p10", "p90", "official"))
+        ax.axvspan(fwd0, x[-1], color="#e9edf2", zorder=0, lw=0)
+        ax.fill_between(x, lo, hi, color=EMO, alpha=.2, lw=0)
+        ax.plot(x, m, color=EMO, lw=1.9)
+        ax.plot(x, off, color=INK, lw=.8, alpha=.85)
+        ax.set_title(title, loc="left", fontsize=9.3, color=INK)
+        ax.set_ylim(0, 1.02)
+        ax.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1]))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+        ax.tick_params(labelsize=8)
+    from matplotlib.patches import Patch
+    from matplotlib.lines import Line2D
+    fig.legend([Line2D([], [], color=EMO, lw=2), Patch(color=EMO, alpha=.2), Line2D([], [], color=INK, lw=.9), Patch(color="#e9edf2")],
+               ["Average of 40 runs", "10th to 90th percentile", f"Official run (seed {R['official_seed']})", "Forward test"],
+               frameon=False, ncol=4, fontsize=8.5, loc="lower left", bbox_to_anchor=(0.01, -0.02))
+    fig.subplots_adjust(top=0.86, bottom=0.14, hspace=0.38, wspace=0.12)
+    fig.suptitle("What it learned: chance of giving in at a calm moment, from its first day to the end of the forward test", x=0.01, ha="left",
+                 color=INK, fontsize=11)
+    f = os.path.join(FIG, "learning.png"); fig.savefig(f); plt.close(fig); return f
+
+
 def worst_week_excerpt(d, n=28):
     days = pd.DataFrame(d["days"])
     days["w"] = days.pnl.rolling(5).sum()
@@ -225,36 +263,47 @@ def compliance(d):
     return ok, len(ents)
 
 
+def mc_avg(csv):
+    m = pd.read_csv(csv)
+    return {k: float(m[k].mean()) for k in m.columns if k != "seed"}
+
+
 def main():
     fwd, bt = load_replay("forward"), load_replay("backtest")
+    lc = pd.read_csv(os.path.join(ROOT, "reports", "learning_curves.csv"))
     figs = dict(eq_f=fig_equity("forward", fwd), eq_b=fig_equity("backtest", bt), dmg=fig_damage(), abl=fig_ablation(),
-                emo=fig_emotions(fwd), mc=fig_mc(), hist=fig_history())
+                emo=fig_emotions(fwd), mc=fig_mc(), hist=fig_history(), learn=fig_learning(lc, bt["learn_start"]))
     P = R["periods"]; F, B = P["forward"], P["backtest"]
     fe, ft, be, bt_ = F["emotional"], F["twin"], B["emotional"], B["twin"]
     mcf, mcb = F["monte_carlo"], B["monte_carlo"]
-    avg = lambda mc: {k: v["mean"] for k, v in mc.items() if isinstance(v, dict) and "mean" in v}
-    fa, ba = avg(mcf), avg(mcb)
-    for a, per in ((fa, "forward"), (ba, "backtest")):
-        mc_csv = pd.read_csv(os.path.join(ROOT, "reports", f"monte_carlo_{per}.csv"))
-        a.update({k: float(mc_csv[k].mean()) for k in a if k in mc_csv})
+    fa = mc_avg(os.path.join(ROOT, "reports", "monte_carlo_forward.csv"))
+    ba = mc_avg(os.path.join(ROOT, "reports", "monte_carlo_backtest.csv"))
+    fz = mc_avg(os.path.join(ROOT, "reports", "monte_carlo_forward_frozen.csv"))
+    mfz = F["monte_carlo_frozen"]
     t_f = pd.read_csv(os.path.join(ROOT, "reports", "trades_forward_emotional.csv"))
+    t_b = pd.read_csv(os.path.join(ROOT, "reports", "trades_backtest_emotional.csv"))
     pf_ = t_f[t_f.reason == "panic"]
     pain_ct = -pf_.net / pf_.qty / (pf_.plan_risk_pts * 50)                  # loss per contract vs the planned stop
     pain_usd = -pf_.net / (pf_.plan_risk_pts * 50 * (pf_.qty - pf_.adds))    # dollar loss vs the planned dollar loss
-    assert pain_ct.min() >= PLAN.pain_min_r - 1e-9, pain_ct.min()            # Serac: "double, triple, or much more than planned"
-    pain_txt = (f"{pain_ct.min():.1f}-{pain_ct.max():.1f}x per contract in the forward test, {pain_ct.median():.1f}x typical, "
-                f"up to {pain_usd.max():.1f}x the planned dollars after averaging down")
-    t_pre = pd.read_csv(os.path.join(PREFIX, "trades_forward_emotional.csv")); p_pre = t_pre[t_pre.reason == "panic"]
-    pre_below = int((-p_pre.net / p_pre.qty / (p_pre.plan_risk_pts * 50) < 2).sum()); pre_pain = len(p_pre)
-    pre_f = pd.read_csv(os.path.join(PREFIX, "monte_carlo_forward.csv")).avg_per_contract.mean()
-    pre_mb = pd.read_csv(os.path.join(PREFIX, "monte_carlo_backtest.csv")); pre_b = pre_mb.avg_per_contract.mean()
-    t_b = pd.read_csv(os.path.join(ROOT, "reports", "trades_backtest_emotional.csv"))
+    pb_ = t_b[t_b.reason == "panic"]
+    pain_b = -pb_.net / pb_.qty / (pb_.plan_risk_pts * 50)
+    assert min(pain_ct.min(), pain_b.min()) >= PLAN.pain_min_r - 1e-9      # Serac: "double, triple, or much more than planned"
+    pain_txt = (f"{pain_ct.min():.1f}-{pain_ct.max():.1f}x per contract in the forward test, {pain_ct.median():.1f}x typical"
+                + (f", up to {pain_usd.max():.1f}x the planned dollars after averaging down" if pain_usd.max() > pain_ct.max() + 0.05 else ""))
+    GF, GB = F["gave_in_40_runs"], B["gave_in_40_runs"]
+    pct = lambda g, k: 100 * g[k]["gave_in"] / max(1, g[k]["on_offer"])
+    felt = lambda g, k: 100 * g[k]["felt_right"] / max(1, g[k]["lessons"])
+    after_pain_back = pct(GF, "rev_flip1") + pct(GF, "rev_same1")
+    after_loss_back = pct(GF, "rev_flip0") + pct(GF, "rev_same0")
 
     def largest_loss_txt(t):   # the official run's largest loss per contract, and why when it came from a gap after holding overnight
         w = t.loc[(t.net / t.qty).idxmin()]; e_t, x_t = pd.Timestamp(w.entry_time), pd.Timestamp(w.exit_time)
         txt = f"The official run's largest loser was {money(w.net / w.qty)} per contract"
         if x_t.normalize() == e_t.normalize():
-            return txt + "."
+            if w.reason == "stop" and w.stop_moves > 0:
+                moved = "once" if w.stop_moves == 1 else "twice" if w.stop_moves == 2 else f"{int(w.stop_moves)} times"
+                return f"{txt}: it dragged its stop {moved} and was stopped out at {abs(w.r):.1f}x the planned loss."
+            return txt + (f", dumped at its pain point ({abs(w.r):.1f}x the planned loss)." if w.reason == "panic" else ".")
         from trader.data import load_market
         mk = load_market(start=str(e_t.date()), end=str((x_t + pd.Timedelta(days=1)).date()))
         ts = pd.DatetimeIndex(pd.to_datetime(mk.s_ts, utc=True)).tz_convert("America/New_York")
@@ -273,17 +322,9 @@ def main():
                 f"and its stop filled at the open.")
     big_loss_b = largest_loss_txt(t_b)
     start1 = lambda t: 100 * ((t.qty - t.adds) == 1).mean()                  # trades that start with 1 contract
-    two_f = t_f[t_f.qty == 2]; two_add_f = int((two_f.adds > 0).sum())
-    pf_log = pd.read_csv(os.path.join(ROOT, "reports", "retune_log.csv")); pf_log = pf_log[pf_log["round"] == "painfix"]
-    n_pf_checks = len(pf_log) - 1                                            # settings tried after the fix (row 0 = the agent itself)
-    rt2_log = pd.read_csv(os.path.join(ROOT, "reports", "retune_log.csv")); rt2_log = rt2_log[rt2_log["round"].str.startswith("retune2")]
-    n_rt2 = int((~rt2_log.name.isin(["current", "current (pain-point fix)", "fear0.35 stop0.2 cut0.25"])).sum())   # baselines excluded
-    n_rt2_rounds = rt2_log["round"].nunique()
-    RR_ = json.load(open(os.path.join(RT2, "results.json"))); RH_ = json.load(open(os.path.join(RT2, "history.json")))
-    RC_ = json.load(open(os.path.join(RT2, "calibration.json")))
-    rmf, rmb = pd.read_csv(os.path.join(RT2, "monte_carlo_forward.csv")), pd.read_csv(os.path.join(RT2, "monte_carlo_backtest.csv"))
-    rF, rB = RR_["periods"]["forward"], RR_["periods"]["backtest"]
-    rt2_f, rt2_b = rmf.avg_per_contract.mean(), rmb.avg_per_contract.mean()
+    import ast
+    no_habit = lambda t: 100 * t.tags.map(lambda s: len(ast.literal_eval(s)) == 0 if isinstance(s, str) else True).mean()
+    two_f = t_f[t_f.qty == 2]; two_add_f = int((two_f.adds > 0).sum()); two_size_f = len(two_f) - two_add_f
     mf = pd.read_csv(os.path.join(ROOT, "reports", "monte_carlo_forward.csv"))
     mb = pd.read_csv(os.path.join(ROOT, "reports", "monte_carlo_backtest.csv"))
     n_mc = len(mf)
@@ -293,22 +334,27 @@ def main():
     lose_f = int((mf.net_pnl < 0).sum())
     runs_lose_txt = "every run loses money" if lose_f == n_mc else f"{lose_f} of {n_mc} runs lose money"
     ratio = abs(fe["avg_loss_per_contract"] / fe["avg_win_per_contract"])
-    # before / after the Dec 27 re-tune
-    OR, OH = json.load(open(os.path.join(OLD, "results.json"))), json.load(open(os.path.join(OLD, "history.json")))
-    OC = json.load(open(os.path.join(OLD, "calibration.json")))
-    omf, omb = pd.read_csv(os.path.join(OLD, "monte_carlo_forward.csv")), pd.read_csv(os.path.join(OLD, "monte_carlo_backtest.csv"))
-    oF, oB = OR["periods"]["forward"], OR["periods"]["backtest"]
-    stop_pts = lambda d, p: pd.read_csv(os.path.join(d, f"trades_{p}_emotional.csv")).plan_risk_pts.mean()
-    old_stop = (stop_pts(OLD, "backtest") + stop_pts(OLD, "forward")) / 2
-    new_stop = (stop_pts(os.path.join(ROOT, "reports"), "backtest") + stop_pts(os.path.join(ROOT, "reports"), "forward")) / 2
     n100 = lambda m: f"{int((m.avg_per_contract <= -100).sum())} of {len(m)}"
-    PR_ = json.load(open(os.path.join(PREFIX, "results.json"))); PH_ = json.load(open(os.path.join(PREFIX, "history.json")))
-    PC_ = json.load(open(os.path.join(PREFIX, "calibration.json")))
-    pmf = pd.read_csv(os.path.join(PREFIX, "monte_carlo_forward.csv")); pmb = pre_mb
-    pF, pB = PR_["periods"]["forward"], PR_["periods"]["backtest"]
-    V = [(omf, omb, oF, oB, OC, OH), (pmf, pmb, pF, pB, PC_, PH_), (rmf, rmb, rF, rB, RC_, RH_),
-         (mf, mb, {"emotional": fe, "twin": ft}, {"emotional": be, "twin": bt_}, CAL, H)]
+    # tuning log (backtest only)
+    tl = pd.read_csv(os.path.join(ROOT, "reports", "tune_learning_log.csv"))
+    tl["round"] = tl["round"].astype(str)
+    nseeds = lambda r: int(r.split("-")[1]) - int(r.split("-")[0]) + 1
+    tuned = tl[tl["round"] != "8"]
+    n_set, n_runs_tune = len(tuned), int(sum(nseeds(r) for r in tuned.seeds))
+    fin = tl[(tl["round"] == "7") & (tl.name == "f")].iloc[0]
+    fin6 = tl[(tl["round"] == "6") & tl.name.str.startswith("f ")].iloc[0]
+    st0 = tl[tl["round"] == "8"].iloc[0]
+    L0, LC = LearnConfig(present_bias=0.7, discipline=2.0, temperature=2.0, mood=3.0, capitulation=3.0, attention_cut=0.5), LearnConfig()
+    # versions: first version, final rules version, learning version
+    def version(d):
+        r = json.load(open(os.path.join(d, "results.json"))); h = json.load(open(os.path.join(d, "history.json")))
+        c = json.load(open(os.path.join(d, "calibration.json")))
+        return (pd.read_csv(os.path.join(d, "monte_carlo_forward.csv")), pd.read_csv(os.path.join(d, "monte_carlo_backtest.csv")),
+                r["periods"]["forward"], r["periods"]["backtest"], c, h)
+    V = [version(OLD), version(RULES), version(os.path.join(ROOT, "reports"))]
+    RH = V[1][5]
     ba_rows = [
+        ["How often it gives in to each habit", "Set by hand", "Set by hand", "Learned from its own trades"],
         ["Forward: average of 40 runs"] + [money2(v[0].avg_per_contract.mean()) for v in V],
         ["Forward: runs losing $100+"] + [n100(v[0]) for v in V],
         ["Forward: official run"] + [money2(v[2]["emotional"]["avg_per_contract"]) for v in V],
@@ -325,8 +371,6 @@ def main():
     ]
     new_f = H["new_data"]["pooled_per_contract"]
     new_txt = (f"makes {money2(new_f)}" if new_f > 0 else f"loses {money2(new_f)}")
-    new_tail = (", so its losses come from the recent markets, the ones it was built and tuned on"
-                if new_f > OH["new_data"]["pooled_per_contract"] and new_f > H["all_periods"]["pooled_per_contract"] else "")
     d0, d1, wk, excerpt = worst_week_excerpt(fwd)
     okf, nf = compliance(fwd); okb, nb = compliance(bt)
     rel = lambda f: os.path.relpath(f, os.path.join(ROOT, "reports"))
@@ -338,24 +382,32 @@ def main():
                 f"{s['contracts_per_day']:.2f}", f"{s['contracts_per_traded_day']:.2f}", f"{s['pct_trades_one_contract']:.0f}%",
                 money(s["daily_pnl_mean"]), f"${s['daily_pnl_std']:,.0f}"]
     MECH = {k: v.format(PLAN=PLAN) for k, v in {
-        "loss_aversion": "When price touches its stop it usually drags it another 1R on the spot, as often as it likes; it pulls stops, averages down into the loser (the usual reason for a 2nd contract), holds losers overnight, then dumps the trade at its pain point (set at {PLAN.pain_min_r:g}-{PLAN.pain_max_r:g}x the planned risk; the more afraid, the closer to {PLAN.pain_min_r:g}x, never below it)",
-        "disposition": "Once a trade is +{PLAN.cut_min_r:g}R it grabs the profit early, more often when afraid, after losses, or when the trade gives back gains",
-        "revenge": "Right after a loss it trades again with no setup, sometimes doubled; after a pain exit it usually jumps the other way",
-        "overconfidence": "After a winning streak it takes an extra trade, sometimes adds a contract, and near the target it pushes the target further away",
-        "risk_escalation": "Deep in a drawdown it occasionally adds a contract to make it back faster",
+        "loss_aversion": "When price touches its stop it can drag the stop 1R further, again and again, or pull it off; it can average down and hold a losing day trade overnight. When the loss reaches its pain point ({PLAN.pain_min_r:g}-{PLAN.pain_max_r:g}x the planned risk, closer to {PLAN.pain_min_r:g}x the more afraid it is, never below) it dumps the trade",
+        "disposition": "Once a trade is +{PLAN.cut_min_r:g}R it can grab the profit before the target; fear, a losing streak and a trade giving back gains push it to",
+        "revenge": "Right after a loss it can jump back in with no setup, the same way or the other way; after a pain exit the urge to flip is stronger",
+        "overconfidence": "On a hot streak it can push the target further away, take a third trade the plan doesn't allow, or double up to 2 contracts",
+        "risk_escalation": "Red on the day and deep in a drawdown, it can double up to make the money back faster",
     }.items()}
     bias_rows = "\n".join(
         f"| {BIAS_LABELS[k]} | {MECH[k]} | {be['bias_counts'].get(k, 0)} / {fe['bias_counts'].get(k, 0)} | "
         f"{money(-B['ablation'][k]['cost'])} / {money(-F['ablation'][k]['cost'])} |" for k in ACTIVE)
     costly = ", ".join(f"{BIAS_LABELS[k]} ({money(-F['ablation'][k]['cost'])})" for k in ACTIVE if F["ablation"][k]["cost"] > 0) or "none"
     paid = ", ".join(f"{BIAS_LABELS[k]} ({money(-F['ablation'][k]['cost'])})" for k in ACTIVE if F["ablation"][k]["cost"] <= 0)
-    paid_txt = (f" Habits that happened to pay: {paid}. A habit that sometimes pays, like a held loser coming back, is how beginners get hooked on it."
-                if paid else " None of them paid on average, though a held loser that comes back or a revenge trade that wins pays on the day, which is how beginners get hooked.")
+    paid_txt = (f" Habits that happened to pay in the forward test: {paid}. A habit that pays some of the time is exactly what the agent learns to repeat."
+                if paid else " None of them paid on average, though a held loser that comes back or a revenge trade that wins pays on the day, which is how the agent learns them.")
+    # what it learned: chance at a calm moment at the start, end of backtest, end of forward (40-run averages)
+    last = lambda per: lc[lc.period == per].groupby("habit")["mean"].last()
+    end_b, end_f = last("backtest"), last("forward")
+    LEARN_ROWS = ["drag0", "drag1", "remove", "add", "overnight", "cut", "push", "extra", "size", "rev_same0", "rev_flip0", "rev_same1", "rev_flip1"]
+    p0 = bt["learn_start"]
+    learn_rows = [[HABITS[k][0], BIAS_LABELS[HABITS[k][1]], f"{100*p0[k]:.0f}%", f"{100*end_b[k]:.0f}%", f"{100*end_f[k]:.0f}%",
+                   f"{pct(GB, k):.0f}% / {pct(GF, k):.0f}%", f"{felt(GF, k):.0f}%"] for k in LEARN_ROWS]
     HA, HN = H["all_periods"], H["new_data"]
     emo_total = sum(p["runs"]["net_mean"] for p in H["periods"]); twin_total = sum(p["twin"]["net_pnl"] for p in H["periods"])
     DL = {"new": "New", "partly new": "Partly new", "first file": "First file", "backtest": "Backtest", "forward test": "Forward test"}
     hist_rows = [[f"{pd.Timestamp(p['start']):%b '%y} to {pd.Timestamp(p['end']):%b '%y}", DL[p["data"]], money(p["runs"]["per_contract_mean"]),
-                  f"{p['runs']['pct_losing']:.0f}%", money(p["official"]["avg_per_contract"]), money(p["twin"]["avg_per_contract"])] for p in H["periods"]]
+                  f"{p['runs']['pct_losing']:.0f}%", money(p["official"]["avg_per_contract"]), money(p["twin"]["avg_per_contract"]),
+                  money(p["from_scratch"]["per_contract_mean"])] for p in H["periods"]]
     worst = min(H["periods"], key=lambda p: p["runs"]["per_contract_mean"])
     paying = [p for p in H["periods"] if p["runs"]["net_mean"] > 0]
     fwd_h = [p for p in H["periods"] if p["data"] == "forward test"][0]
@@ -380,9 +432,13 @@ def main():
                f"{dg_f} of {fe['trades']} forward-test and {dg_b} of {be['trades']} backtest trades fall on them "
                f"(backtest {money2(deg['backtest_emotional']['per_contract_all'])} per contract with them, "
                f"{money2(deg['backtest_emotional']['per_contract_without'])} without)")
-    deg = DEG["effect"]
     n_runs = sum(p["runs"]["n"] for p in H["periods"])
-    md = f"""# TILT: an AI trader that makes human mistakes
+    tw_half = lambda t, a, b: t[(t.entry_time.str[:10] >= a) & (t.entry_time.str[:10] < b)]
+    twb = pd.read_csv(os.path.join(ROOT, "reports", "trades_backtest_twin.csv"))
+    MID = "2025-09-26"
+    tw_h1, tw_h2 = tw_half(twb, "0000", MID), tw_half(twb, MID, "9999")
+    tw1, tw2 = tw_h1.net.sum() / tw_h1.qty.sum(), tw_h2.net.sum() / tw_h2.qty.sum()
+    md = f"""# TILT: an AI trader that learns human mistakes
 
 **Challenge:** an agent that trades E-mini S&P 500 futures (ES) like a young, inexperienced day trader; backtest 1.5 years, then forward-test the last 6 months with no optimization.
 **Data:** Serac's up-to-date Databento GLBX.MDP3 ES file, {day(DATA['first_bar'][:10])} to {day(F['end'])}: {DATA['front_month_1s_bars'] / 1e6:.1f} million one-second bars of the front-month contract, back-adjusted, built from the raw download and checked row by row (see Method).
@@ -392,126 +448,152 @@ def main():
 
 * One simple, always-consistent entry rule. No switching to other systems and no chasing moves.
 * Every trade starts with a 7-12 point stop and target; after entry the agent can drag either one as far as it likes. Checked: {okb}/{nb} backtest and {okf}/{nf} forward entries start inside 7-12 points.
-* When the pain gets too high it dumps the trade at its pain point, never less than double the planned loss ({pain_txt}), then often jumps back in with no signal, usually the other way.
-* Up to 2 contracts at a time, usually 1: {start1(t_f):.0f}% of forward and {start1(t_b):.0f}% of backtest trades start with 1; the second contract mostly comes from averaging down into a loser. Counting those adds, {fe['pct_trades_one_contract']:.0f}% of forward and {be['pct_trades_one_contract']:.0f}% of backtest trades stay at 1. Never more than {max(be['max_contracts_held'], fe['max_contracts_held'])}.
+* When the pain gets too high it dumps the trade at its pain point, never less than double the planned loss ({pain_txt}). After a pain exit it jumps straight back in with no signal {after_pain_back:.0f}% of the time, usually the other way ({pct(GF, 'rev_flip1'):.0f}%).
+* Up to 2 contracts at a time, usually 1: {start1(t_f):.0f}% of forward and {start1(t_b):.0f}% of backtest trades start with 1, and {fe['pct_trades_one_contract']:.0f}% of forward and {be['pct_trades_one_contract']:.0f}% of backtest trades stay at 1. Never more than {max(be['max_contracts_held'], fe['max_contracts_held'])}.
+* Cutting winners short, holding losers too long, revenge trading and overconfidence all show up, but not on every trade: in the official runs {no_habit(t_f):.0f}% of forward and {no_habit(t_b):.0f}% of backtest trades follow the plan with no habit at all.
 * No daily loss limit, no drawdown restriction, no days off.
-* Backtest {day(B['start'])} to {day(B['end'])}; forward test {day(F['start'])} to {day(F['end'])}. The agent was re-tuned twice on the backtest only (December 27 and 28), and on December 28 its pain point was fixed to match Serac's rule (section 2).
+* Backtest {day(B['start'])} to {day(B['end'])}; forward test {day(F['start'])} to {day(F['end'])}.
+* **New on December 30: the habits are learned, not set by hand.** The agent starts the backtest with no experience and learns how often to give in to each habit from its own trades (section 2). How it learns was tuned on the backtest only; the forward test was then run once.
 
 ## 1. Results
 
-{table([row("Forward: official run", fe), row("Forward: average of 40 runs", fa), row("Forward: disciplined twin", ft),
+{table([row("Forward: official run", fe), row("Forward: average of 40 runs", fa), row("Forward: 40 runs, learning frozen", fz), row("Forward: disciplined twin", ft),
         row("Backtest: official run", be), row("Backtest: average of 40 runs", ba), row("Backtest: disciplined twin", bt_)], head)}
 
-The disciplined twin takes the same entries with no emotions: fixed 7-12 point stop and target, always 1 contract. "Average of 40 runs" averages each figure over 40 runs of the same agent with different random choices.
+The disciplined twin takes the same entries with no emotions: fixed 7-12 point stop and target, always 1 contract. "Average of 40 runs" averages each figure over 40 runs of the same agent with different random choices; each run is its own beginner, learning from its own trades. "Learning frozen" repeats the forward test with what each run had learned by the end of the backtest and no further learning.
 
 * **Forward test, 40 runs of the same agent:** {runs_lose_txt}. The average loss is **{money2(fa['avg_per_contract'])} per contract** (median {money2(mcf['avg_per_contract']['median'])}; 10th to 90th percentile {money2(mcf['avg_per_contract']['p10'])} to {money2(mcf['avg_per_contract']['p90'])}), and {mcf['pct_runs_100_or_more_per_contract']:.0f}% of the runs lose $100 or more per contract.
-* **Forward test, official run:** {money(fe['net_pnl'])} net, **{money2(fe['avg_per_contract'])} per contract**, profit factor **{fe['profit_factor']:.2f}**. Average winner {money(fe['avg_win_per_contract'])} per contract, average loser {money(fe['avg_loss_per_contract'])}, largest loser {money(fe['largest_loss_per_contract'])} per contract. The official run was picked on the backtest before the forward test (the most typical of 40 backtest runs) and was not changed afterwards. In the forward test it is {rank_txt}. A run's luck does not carry over from one period to the next, so the 40-run average is the better guide to what the agent does.
-* **Backtest:** official run {money2(be['avg_per_contract'])} per contract, profit factor {be['profit_factor']:.2f}; average of 40 runs {money2(ba['avg_per_contract'])} per contract; {100 - mcb['pct_profitable']:.0f}% of runs lose money. {big_loss_b}
-* **The beginner signature:** it wins {100*fe['win_rate']:.0f}% of trades and still loses, because the average loser is {ratio:.1f} times the average winner. It cuts winners early ({fe['exit_reasons'].get('cut_winner', 0)} forward trades in the official run), drags stops, averages down, and dumps losers at the point of maximum pain ({fe['exit_reasons'].get('panic', 0)} trades).
+* **Forward test, official run:** {money(fe['net_pnl'])} net, **{money2(fe['avg_per_contract'])} per contract**, profit factor **{fe['profit_factor']:.2f}**. Average winner {money(fe['avg_win_per_contract'])} per contract, average loser {money(fe['avg_loss_per_contract'])}, largest loser {money(fe['largest_loss_per_contract'])} per contract. The official run was picked on the backtest before the forward test (the most typical of 40 backtest runs) and was not changed afterwards. In the forward test it is {rank_txt}.
+* **Learning during the test is not what drives the result:** with learning frozen at the end of the backtest, the same 40 runs lose {money2(fz['avg_per_contract'])} per contract in the forward test (median {money2(mfz['avg_per_contract']['median'])}), against {money2(fa['avg_per_contract'])} when they keep learning.
+* **Backtest:** official run {money2(be['avg_per_contract'])} per contract, profit factor {be['profit_factor']:.2f}; average of 40 runs **{money2(ba['avg_per_contract'])} per contract**; {100 - mcb['pct_profitable']:.0f}% of runs lose money and {mcb['pct_runs_100_or_more_per_contract']:.0f}% lose $100 or more per contract. {big_loss_b}
+* **The beginner signature:** it wins {100*fe['win_rate']:.0f}% of trades and still loses, because the average loser is {ratio:.1f} times the average winner. It cuts winners early ({fe['exit_reasons'].get('cut_winner', 0)} of {fe['trades']} forward trades in the official run) and dumps losers at the point of maximum pain ({fe['exit_reasons'].get('panic', 0)} trades), while only {fe['exit_reasons'].get('stop', 0)} trades end at a stop it left alone.
 
 ![Forward equity]({rel(figs['eq_f'])})
 
 ![Backtest equity]({rel(figs['eq_b'])})
 
-## 2. Re-tuning on the backtest (twice), and the pain-point fix
+## 2. How it learns
 
-The first run on the 7-year data used the agent exactly as submitted. Afterwards it was re-tuned on December 27, on the backtest window only. The tuning script never loads the forward window. It splits the backtest into two 9-month halves, uses its own random seeds (1000 and up, never the 40 evaluation seeds), and keeps a change only if it makes both halves lose more. It tried 67 settings (`reports/retune_log.csv`) and kept four. The strength of every emotion is unchanged.
+Earlier versions gave each habit a chance set by hand (for example, a fixed chance of dragging the stop). This version sets none of them. Each run starts the backtest as a beginner with no experience: at a calm moment every habit is equally unlikely ({100*p0['drag0']:.0f}%; {100*p0['rev_flip1']:.0f}% for flipping after a pain exit, where the urge to capitulate is part of the moment). From then on it learns from its own trades.
 
-On December 28 an audit against Serac's rules found that fear could pull the pain point below double the planned loss: in the re-tuned agent's forward test, {pre_below} of its {pre_pain} pain exits lost less than double the planned loss per contract. Serac's email says the agent exits \"with double, triple, or much more than planned\", so the pain point now never falls below 2x. Nothing else changed. Before this fix the re-tuned agent averaged {money2(pre_f)} per contract in the forward test and {money2(pre_b)} in the backtest; after it, {money2(rt2_f)} and {money2(rt2_b)}. The fix lowered the backtest loss: the agent held losers further, so more of them came back (over the same 40 backtest runs the win rate rose from {100*pre_mb.win_rate.mean():.0f}% to {100*rmb.win_rate.mean():.0f}%), while the losers it did dump were bigger (average loser {money(pre_mb.avg_loss_per_contract.mean())} before, {money(rmb.avg_loss_per_contract.mean())} after, per contract). The tuning harness then tried {n_pf_checks} more settings on the backtest only (same log, round \"painfix\"); none made both halves lose more.
+**The loop.** At each decision point (price touches the stop, a trade is in profit, a loss was just taken, it is on a hot streak, the session is about to close with a loser open) the agent chooses between the plan and a habit. It gives in with a chance set by three things: what experience has taught it about that habit, its mood right now (fear, hope, tilt, greed, confidence), and a constant pull of the written plan. Afterwards it compares what happened with what the other choice would have done, played out second by second on the same tape, and updates how it feels about the habit. No lesson is used before the market has actually revealed it: a lesson about a choice is applied only once the 1-second tape has passed the moment that choice would have closed. Cutting the data short never changes anything the agent learned or did before the cut (this is tested).
 
-That left the backtest at {money2(rt2_b)} per contract, short of the $100 target, so later on December 28 the agent was re-tuned a second time, again on the backtest only. The harness now also scores the whole backtest as one account, the way the official numbers are computed, and still keeps a change only if both halves lose more. It tried {n_rt2} more settings in {n_rt2_rounds} rounds on fresh seeds (1300 to 1899): single changes, combinations, a check on 80 new seeds, a 200-seed test of every combination of the three changes that held up, and a final check on 200 more seeds (rounds \"retune2\" in the log). Three changes were kept: the more afraid the trader is, the closer its pain point now sits to double the planned loss (exactly double at full fear, never below), the initial stop is a little tighter, and winners are cut from +{PLAN.cut_min_r:g}R instead of +0.25R. Break-even exits, smaller targets, fewer adds, a third plan trade a day and more same-direction revenge trades were tried and dropped, because each made at least one half lose less.
+**It learns like a person, not like a trader.** Four findings from behavioral research are built into how it feels a result:
 
-On the backtest the average loss grew from {money2(rt2_b)} to {money2(mb.avg_per_contract.mean())} per contract. In the forward test, run for the fourth time after this change, it went the other way, from {money2(rt2_f)} to {money2(mf.avg_per_contract.mean())}, and on the 3.5 years never used to build or tune the agent it moved from {money2(RH_['new_data']['pooled_per_contract'])} to {money2(new_f)}. Tuning made the period it was tuned on lose more without doing the same elsewhere, so the backtest figure should be read as tuned and the forward test as the fairer measure.
+* **Losses hurt more than gains please** (prospect theory: losses weigh 2.25 times as much, and both flatten out; Tversky and Kahneman, 1992).
+* **A loss taken now hurts more than the same loss later** (present bias: an outcome felt later counts {LC.present_bias:g} times one felt now; Laibson, 1997). Taking the stop is a sure loss now; dragging it pushes the outcome into the future.
+* **It believes what it wants to believe** (confirmation bias: it learns twice as fast from results that agree with what it chose as from results that don't, learning rates {LC.eta_confirm:g} and {LC.eta_disconfirm:g}; Palminteri and colleagues, 2017).
+* **Short memory:** each lesson moves its feeling about a habit {100*LC.eta_disconfirm:.0f} to {100*LC.eta_confirm:.0f}% of the way toward the latest result, so recent trades count most.
 
-| Setting | First version | Final agent (changed in) |
-|---|---|---|
-| Entry window | 09:45 to 12:00 ET | {clock(PLAN.fade_bod_min)} to {clock(PLAN.fade_bod_max)} ET (first re-tune) |
-| Initial stop, x daily range | 0.15x ({old_stop:.1f} points on average) | {PLAN.stop_datr:.2f}x ({new_stop:.1f} points), 7-12 points (0.20x, then {PLAN.stop_datr:.2f}x) |
-| Chance of dragging the stop | 0.45 | {PLAN.drag_base:.2f} (first re-tune) |
-| Tendency to average down | 0.60 | {PLAN.add_p:.2f} (first re-tune) |
-| Pain point, x planned loss | 1.8-3.4x, down to about 1.2x when afraid | {PLAN.pain_min_r:g}-{PLAN.pain_max_r:g}x, never below {PLAN.pain_min_r:g}x (fix), exactly {PLAN.pain_min_r:g}x at peak fear (second re-tune) |
-| Cuts winners from | +0.25R | +{PLAN.cut_min_r:g}R (second re-tune) |
-| Simulated account | $50,000 | ${START_EQ:,.0f}, so no run goes below zero; stress still peaks at a $7,500 drawdown |
+**What that produces.** One loser that comes back after the stop was dragged feels like a big relief, so it learns to drag stops within days. A dragged stop that blows up hurts, but later, and less than the sure loss it avoided, so the habit survives: over the 40 forward runs, dragging the stop at the first touch felt right after only {felt(GF, 'drag0'):.0f}% of the lessons, yet it drags {pct(GF, 'drag0'):.0f}% of the time. The same arithmetic teaches it to stop averaging down, because the extra contract's loss is felt in full: it averages down on only {pct(GF, 'add'):.0f}% of its chances by the forward test, which is also why it so rarely holds 2 contracts.
 
-Per contract unless noted:
+![What it learned]({rel(figs['learn'])})
 
-{table(ba_rows, ["", "First version", "First re-tune (Dec 27)", "Pain-point fix (Dec 28)", "Second re-tune: final (Dec 28)"])}
+What it learned, as the chance of giving in at a calm moment (40-run averages). Fear, hope, tilt and greed push these up or down in the moment, so the last two columns show what it actually did:
 
-**What to keep in mind:** the forward test is not fully blind. The forward result on these dates was known before each change: the first agent's before the first re-tune, the re-tuned agent's before the pain-point fix, and the fixed agent's before the second re-tune, so the forward window has now been run four times. Both re-tunes used only backtest data, and the official run was picked on the backtest by the same rule each time, but the forward numbers should be read with that in mind. The fairest check is the 3.5 years that were never used to build or tune the agent: there the final agent {new_txt} per contract, against {money2(OH['new_data']['pooled_per_contract'])} for the first version{new_tail}.
+{table(learn_rows, ["Habit", "Bias", "At the start", "End of backtest", "End of forward test", "Gave in when it came to mind (backtest / forward)", "Felt right afterwards (forward)"])}
 
-## 3. Seven years of data
+"Felt right" counts how often giving in felt better than the plan once the result was known, not by how much. A habit can feel right most of the time and still be dropped when the times it felt wrong hurt far more (doubling up: most trades win, but a doubled loser is a doubled loss, felt 2.25 times as hard), or feel wrong most of the time and still stick when the times it felt right were a big relief (dragging the stop).
 
-Serac's new file starts in December 2019, so the same agent (same settings, same official seed) also traded every six-month period of the file, each as a fresh ${START_EQ:,.0f} account, with 40 runs per period and the disciplined twin alongside.
+## 3. Tuning how it learns (backtest only)
+
+Six settings of how it learns were tuned on the backtest; the prospect-theory numbers and the learning rates are the published ones and were not tuned. `scripts/tune_learning.py` never loads the forward window. Each run is a beginner starting on {day(B['start'])} with no experience who learns through the whole backtest, scored as one account and on each 9-month half. It tried {n_set} settings in 7 rounds ({n_runs_tune:,} backtest runs on tuning seeds 1000 to 1199, never the 40 evaluation seeds): a search on seeds 1000 to 1039, then the best settings re-checked on two sets of 80 fresh seeds. The kept setting lost $100 or more per contract on both fresh sets ({money2(fin6['pc'])} and {money2(fin['pc'])}), with about {fin['pct_trades_one_contract']:.0f}% of trades at 1 contract and revenge trades at about {fin['revenge%']:.0f}% of trades (`reports/tune_learning_log.csv`).
+
+| Setting | Before tuning | Tuned | What it means |
+|---|---|---|---|
+| Present bias | {L0.present_bias:g} | {LC.present_bias:g} | How much a result felt later counts against one felt now. Published estimates run from about 0.4 to 0.9; a beginner sits at the impulsive end |
+| Pull of the plan | {L0.discipline:g} | {LC.discipline:g} | How strongly the written plan pulls every choice back |
+| Randomness of choices | {L0.temperature:g} | {LC.temperature:g} | How loosely it acts on what it has learned (lower = more consistent) |
+| Mood | {L0.mood:g} | {LC.mood:g} | How far fear, hope, tilt and greed can push a choice in the moment |
+| Urge to flip after a pain exit | {L0.capitulation:g} | {LC.capitulation:g} | "I was wrong, it's going the other way" |
+| Attention to open profits | {L0.attention_cut:g} | {LC.attention_cut:g} | Chance per 5-minute bar that it thinks about grabbing an open profit |
+
+On the same 80 fresh backtest seeds, the settings before tuning lost {money2(st0['pc'])} per contract (first half {money2(st0['H1'])}, second half {money2(st0['H2'])}); the tuned ones lose {money2(fin['pc'])} ({money2(fin['H1'])} and {money2(fin['H2'])}), so both halves lose more. The first half loses more in every setting because the market was harder for this entry then: the twin loses {money2(tw1)} per contract in the first half and {money2(tw2)} in the second.
+
+The official run was then picked by the same rule as every earlier version, on the backtest only: of the 40 evaluation runs, the one closest to the median on both P&L and drawdown (seed {CAL['seed']}). The forward test was run once, with the learned habits carried over from the backtest and learning switched on, as decided before the run.
+
+## 4. Versions
+
+{table(ba_rows, ["", "First version (Dec 26)", "Rules version, final (Dec 28)", "Learning version (Dec 30, this report)"])}
+
+All three use the same entry rule and data. Between the first version and the final rules version the agent was re-tuned twice on the backtest and its pain point was fixed to match Serac's rule (a pain exit never loses less than double the plan). The learning version keeps that plan and pain point, drops one hand-set behavior (exiting at break-even) and turns every other habit into a choice it learns. Earlier results are kept in `reports/before_retune/`, `before_painfix/`, `before_retune2/` and `before_learning/`.
+
+**What to keep in mind:** the forward window is not fully blind for this project. It has now been run five times, once per version (first version, first re-tune, pain-point fix, final rules version, learning version). The learning version's settings were tuned on the backtest only and frozen before its single forward run, but the earlier forward results were known while it was built. After the forward run the pipeline was run twice more, only to add counts to the output (how often each habit came to mind and won); every trade, run and learned value came out identical. The fairest check remains the 3.5 years never used to build or tune any version: there the learning version {new_txt} per contract, against {money2(RH['new_data']['pooled_per_contract'])} for the final rules version, so its losses, like the rules version's, come from the recent markets.
+
+## 5. Seven years of data
+
+Serac's file starts in December 2019, so the same agent (same settings, same official seed) also traded every six-month period of the file, each as a fresh ${START_EQ:,.0f} account, with 40 runs per period and the disciplined twin alongside. Each run starts every period with what it had learned by the end of the backtest and keeps learning, as in the forward test; the last column starts every period from scratch instead.
 
 ![Seven years]({rel(figs['hist'])})
 
 Per contract, by six-month period:
 
-{table(hist_rows, ["Six months", "Data", "Average of 40 runs", "Runs losing", "Official run", "Twin"])}
+{table(hist_rows, ["Six months", "Data", "Average of 40 runs", "Runs losing", "Official run", "Twin", "From scratch (40 runs)"])}
 
-*Data:* New = before Serac's first file, never used to build or tune the agent. First file = in Serac's first 3-year file, parts of which were used while building the agent. Backtest = the official backtest, also used for both re-tunes. Forward test = the official forward window.
+*Data:* New = before Serac's first file, never used to build or tune the agent. First file = in Serac's first 3-year file, parts of which were used while building the agent. Backtest = the official backtest, also used for tuning. Forward test = the official forward window.
 
-* **Over all 14 periods** the agent loses **{money2(HA['pooled_per_contract'])} per contract** ({n_runs} runs pooled); {HA['pct_runs_losing']:.0f}% of runs lose money, and the average run loses in {HA['periods_where_average_run_loses']} of the 14 periods.
-* **On the 3.5 years it had never seen** (December 2019 to June 2023): {money2(HN['pooled_per_contract'])} per contract, and the average run loses in {HN['periods_where_average_run_loses']} of {HN['periods']} periods.
+* **Over all 14 periods** the agent loses **{money2(HA['pooled_per_contract'])} per contract** ({n_runs} runs pooled); {HA['pct_runs_losing']:.0f}% of runs lose money, and the average run loses in {HA['periods_where_average_run_loses']} of the 14 periods. Starting each period from scratch: {money2(HA['from_scratch_pooled_per_contract'])}.
+* **On the 3.5 years it had never seen** (December 2019 to June 2023): {money2(HN['pooled_per_contract'])} per contract ({money2(HN['from_scratch_pooled_per_contract'])} from scratch), and the average run loses in {HN['periods_where_average_run_loses']} of {HN['periods']} periods.
 * **The losses depend on the market.** Top and bottom picking pays when stretched moves snap back and loses when they keep running. {paying_txt}; {worst_txt}.
 * **Emotions versus discipline:** the average emotional run loses more than the twin in {HA['periods_emotional_worse_than_twin']} of the 14 periods, and {twin_txt} The habits turn the loss into many small wins and a few huge losses.
 
-## 4. What the agent is
+## 6. What the agent is
 
-A decision-making loop, not a chatbot. Every 5 minutes it perceives the market and its account, updates its emotional state, decides, and trades a simulated account; orders fill on the 1-second tape. Every decision is logged with the trader's thought, confidence, emotions and the habits involved.
+A decision-making loop, not a chatbot. Every 5 minutes it perceives the market and its account, updates its emotional state, decides, and trades a simulated account; orders fill on the 1-second tape. Every decision is logged with the trader's thought, confidence, emotions and the habits involved, and every lesson it learns is logged too.
 
 **The entry (one rule, every day):** top and bottom picking early in the session. Between {clock(PLAN.fade_bod_min)} and {clock(PLAN.fade_bod_max)} ET, when price is stretched more than {PLAN.fade_z:g}x the daily range from VWAP and prints a new high (or low) of the day, it sells (or buys), expecting a snap back. At most {PLAN.max_plan_trades_per_day} plan trades a day. The stop is {PLAN.stop_datr:.2f}x the daily range and the target {PLAN.target_r:g}x the stop, both clipped to 7-12 points.
 
-**The mind:** confidence, fear, greed, tilt, hope (denial) and drawdown stress, each 0 to 1, rising and falling with wins, losses and drawdowns. A loser that comes back strengthens a habit variable, which makes the next stop drag more likely.
+**The mind:** confidence, fear, greed, tilt, hope (denial) and drawdown stress, each 0 to 1, rising and falling with wins, losses and drawdowns, plus what it has learned about each habit (section 2). Mood decides the moment; experience decides the habit.
 
 **The habits:**
 
-| Habit | What the agent does | Fired (backtest / forward, official runs) | Average $ effect over 40 runs (backtest / forward) |
+| Habit | What the agent can do | Fired (backtest / forward, official runs) | Average $ effect over 40 runs (backtest / forward) |
 |---|---|---|---|
 {bias_rows}
 
 Chasing moves (FOMO) and switching systems exist in the code but are switched off, because Serac asks for one consistent entry signal.
 
-**The inner voice:** a template engine writes each thought from the event, prices, P&L and emotional state, so runs are reproducible. With an Anthropic API key, `--claude` lets Claude voice the thoughts in the live demo.
+**The inner voice:** a template engine writes each thought and each lesson from the event, prices, P&L and emotional state, so runs are reproducible. With an Anthropic API key, `--claude` lets Claude voice the thoughts in the live demo.
 
-## 5. Where the money went
+## 7. Where the money went
 
 ![Damage ledger]({rel(figs['dmg'])})
 
 ![Ablation]({rel(figs['abl'])})
 
-The ablation switches one habit off at a time across 40 runs. In the forward test, habits that cost money on average: {costly}.{paid_txt}
+The ablation switches one habit off at a time across 40 runs (the agent still learns the others). In the forward test, habits that cost money on average: {costly}.{paid_txt}
 
-**Why the loss per contract is where it is:** the entry sets the baseline. The twin takes the same entries with no emotions and loses {money2(ft['avg_per_contract'])} per contract in the forward test ({money2(bt_['avg_per_contract'])} in the backtest, {money2(HA['twin_pooled_per_contract'])} over the 7 years). The habits add the rest: switching all of them off would cut the average forward loss by ${F['ablation']['ALL']['cost']:,.0f}, and holding losers (dragging stops, averaging down, then dumping at the pain point) is the biggest part. Averaging down is also where most second contracts come from, so the biggest positions sit in the worst trades.
+**Why the loss per contract is where it is:** the entry sets the baseline. The twin takes the same entries with no emotions and loses {money2(ft['avg_per_contract'])} per contract in the forward test ({money2(bt_['avg_per_contract'])} in the backtest, {money2(HA['twin_pooled_per_contract'])} over the 7 years). The habits add the rest: switching all of them off would cut the average forward loss by ${F['ablation']['ALL']['cost']:,.0f}, and holding losers (dragging stops, then dumping at the pain point) is the biggest part. Second contracts are rare: {len(two_f)} of {fe['trades']} forward trades in the official run, {two_size_f} from doubling up at entry and {two_add_f} from averaging down.
 
 ![Monte Carlo]({rel(figs['mc'])})
 
 ![Emotions]({rel(figs['emo'])})
 
-## 6. Anatomy of the worst week ({d0} to {d1}, {money(wk)})
+## 8. Anatomy of the worst week ({d0} to {d1}, {money(wk)})
 
-From the forward-test decision log of the official run:
+From the forward-test decision log of the official run (lessons are what it took away from a result):
 
 | Time (ET) | What the trader thought / did | Confidence | Habits |
 |---|---|---|---|
 {chr(10).join(excerpt)}
 
-## 7. Method
+## 9. Method
 
-1. **Data.** Serac's 7-year Databento download (GLBX.MDP3, ohlcv-1s, ES.FUT: every contract and calendar spread, {DATA['raw_records']:,} records; the file matches the SHA-256 in Databento's manifest). The front-month series is built from that raw file: {DATA['front_month_1s_bars']:,} one-second bars, {len(DATA['contracts'])} contracts, {DATA['rolls']} rolls at 16:00 Chicago on the Thursday 8 days before expiration, back-adjusted additively so rolls create no fake P&L. It matches the cleaned continuous file in the same folder row for row and matches Serac's first 3-year file on all 33,749,641 bars they share (back-adjusted prices are exactly 63.00 points higher because of the December 2026 roll). Rerunning the agent as first submitted on the old windows with the new data reproduces all 1,371 submitted trades exactly. Databento marks 22 dates as degraded; their trading hours are complete, and {deg_txt}.
+1. **Data.** Serac's 7-year Databento download (GLBX.MDP3, ohlcv-1s, ES.FUT: every contract and calendar spread, {DATA['raw_records']:,} records; the file matches the SHA-256 in Databento's manifest). The front-month series is built from that raw file: {DATA['front_month_1s_bars']:,} one-second bars, {len(DATA['contracts'])} contracts, {DATA['rolls']} rolls at 16:00 Chicago on the Thursday 8 days before expiration, back-adjusted additively so rolls create no fake P&L. It matches the cleaned continuous file in the same folder row for row and matches Serac's first 3-year file on all 33,749,641 bars they share (back-adjusted prices are exactly 63.00 points higher because of the December 2026 roll). Databento marks 22 dates as degraded; their trading hours are complete, and {deg_txt}.
 2. **Execution.** Decisions at 5-minute bar closes; market orders fill on the next second's first trade; stops fill at the worse of the stop and the triggering second's open; targets fill on touch; stops win same-second ties. Zero slippage and commission.
-3. **Tuning.** The entry, the sizing and every emotional parameter were first chosen on the earlier backtest window (October 2024 to April 2026). On December 27 four plan settings were re-tuned on the new backtest only (section 2): `scripts/retune.py` never loads the forward window, tests each change on the backtest's two 9-month halves with seeds 1000 and up, and keeps it only if both halves agree. On December 28 the pain point was fixed so that it never falls below double the planned loss (Serac's rule), and three more settings were then re-tuned the same way, with fresh seeds (1300 to 1899) and the whole backtest also scored as one account. The official run is picked by the same rule as before, on the backtest only: of 40 backtest runs, the one closest to the median on both P&L and drawdown (seed {CAL['seed']}). The forward test was then run with the final agent, and nothing that affects its trades has changed since (the forward window had also been run before each earlier change; see section 2).
-4. **Live equivalence.** Streaming the data second by second through the live runner reproduces the backtest trade for trade.
-5. **Caveats.** The forward test is not fully blind: its result was known before each of the three changes (section 2). Four of the six forward-test months (June 26 to October 26, 2026) were also part of the previous forward test on Serac's first file. December 2019 to June 2023 was never used to build or tune the agent. The pain-point fix brings the agent in line with Serac's rule. The results of the first version are kept in `reports/before_retune/`, those of the re-tuned agent before the fix in `reports/before_painfix/`, and those of the fixed agent before the second re-tune in `reports/before_retune2/`.
+3. **Learning.** `src/trader/learner.py`. Each habit has one learned value: how much better giving in has felt than following the plan. The chance of giving in is a softmax over the plan (worth 0) and the habit (learned value plus mood minus the plan's pull, divided by the consistency setting), using one random draw. Each result updates the value with the confirmation-biased learning rates; results are felt through the prospect-theory value function, with present bias for outcomes that come later. The road not taken is played out on the 1-second tape (to its stop, target, pain point or the 15:55 flat) and its lesson waits until the tape has passed that moment. The disciplined twin does not learn.
+4. **Tuning.** The entry, the plan and the pain point were chosen on earlier backtest windows and re-tuned on the current backtest in December (section 4). How it learns was tuned on December 30 on the backtest only (section 3). The official run is picked on the backtest only: of 40 backtest runs, the one closest to the median on both P&L and drawdown (seed {CAL['seed']}). Then the forward test was run once.
+5. **Live equivalence.** Streaming the data second by second through the live runner reproduces the backtest trade for trade, learning included.
+6. **Caveats.** The forward test is not fully blind: the window has been run once per version, five times in all (section 4). Four of the six forward-test months (June 26 to October 26, 2026) were also part of the previous forward test on Serac's first file. December 2019 to June 2023 was never used to build or tune any version.
 
-## 8. Reproduce
+## 10. Reproduce
 
 ```
 pip install -r requirements.txt
 python scripts/build_data.py --dbn glbx-mdp3-20191226-20261225.ohlcv-1s.dbn.zst   # Serac's 7-year file
-python scripts/retune.py '{{"name": "current"}}' --full   # tuning harness: backtest only
+python scripts/tune_learning.py '{{"name": "current"}}'   # tuning harness: backtest only
 python scripts/calibrate.py        # official seed, backtest only
-python scripts/run_all.py          # backtest + forward + 40-run Monte Carlo + ablation
+python scripts/run_all.py          # backtest + forward + 40 runs + learning frozen + ablation
 python scripts/run_history.py      # every six-month period of the 7 years
 python scripts/check_degraded.py   # trades on Databento's degraded dates
 python scripts/make_report.py      # this report

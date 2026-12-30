@@ -34,6 +34,9 @@ ap.add_argument("--address", help="host:port for --feed jsonl (default: stdin)")
 ap.add_argument("--seed", type=int, default=json.load(open(os.path.join(ROOT, "reports", "calibration.json")))["seed"]
                 if os.path.exists(os.path.join(ROOT, "reports", "calibration.json")) else 7)
 ap.add_argument("--claude", action="store_true", help="let Claude voice the trader's thoughts")
+ap.add_argument("--beginner", action="store_true",
+                help="start with no experience; by default the trader starts from what this seed had learned by the end "
+                     "of the backtest (reports/learned_states.json), as in the forward test")
 ap.add_argument("--port", type=int, default=8000)
 args = ap.parse_args()
 
@@ -41,6 +44,11 @@ app = FastAPI()
 clients: set[WebSocket] = set()
 backlog: list[str] = []
 cfg = AgentConfig(seed=args.seed)
+learned = None
+if not args.beginner:
+    _ls = os.path.join(ROOT, "reports", "learned_states.json")
+    learned = json.load(open(_ls)).get(str(args.seed), {}).get("backtest_end") if os.path.exists(_ls) else None
+    print("trader starts from what seed", args.seed, "learned in the backtest" if learned else "has no saved learning: starts as a beginner")
 
 
 def _j(o):
@@ -66,7 +74,7 @@ async def run_agent():
     if args.feed != "replay":
         offsets = {}   # live prices are real contract prices
     runner = LiveRunner(cfg, hist, offsets, on_bar=lambda b: publish("bar", b), on_event=lambda e: publish("event", e),
-                        narrator=Narrator(seed=cfg.seed, use_claude=args.claude))
+                        narrator=Narrator(seed=cfg.seed, use_claude=args.claude), learner_state=learned)
     feed = {"replay": lambda: ReplayFeed(args.start, speed=args.speed),
             "jsonl": lambda: JsonLinesFeed(args.address),
             "databento": lambda: DatabentoLiveFeed()}[args.feed]()

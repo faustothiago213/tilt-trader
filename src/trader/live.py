@@ -17,9 +17,10 @@ BAR_NS = 5 * 60 * 1_000_000_000
 
 class LiveRunner:
     def __init__(self, cfg: AgentConfig, history_bars: pd.DataFrame, offsets: dict | None = None,
-                 on_bar=None, on_event=None, narrator=None):
+                 on_bar=None, on_event=None, narrator=None, learner_state=None):
         self.cfg = cfg
         self.narrator = narrator
+        self.learner_state = learner_state   # what the trader has learned so far (None = a beginner with no experience)
         cols = ["open", "high", "low", "close", "volume", "contract"]
         self.hist = history_bars[cols].copy()
         self.offsets = offsets or {}
@@ -64,7 +65,7 @@ class LiveRunner:
         m = market_from(bars, ts, arr["open"], arr["high"], arr["low"], arr["close"], self.offsets)
         n_closed = len(bars)
         if self.sim is None:
-            self.sim = Simulation(m, self.cfg, record=True, narrator=self.narrator)
+            self.sim = Simulation(m, self.cfg, record=True, narrator=self.narrator, learner_state=self.learner_state)
             self.next_i = len(self.hist)
         self.sim.bind(m, live=True)
         for i in range(self.next_i, n_closed):

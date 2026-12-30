@@ -1,5 +1,5 @@
 """Collect what Serac asked for into reports/serac_submission/ (+ a zip): stats, equity curves, trade logs, daily P/L,
-the 40-run results, the seven-year check and the report.
+the 40-run results (also with learning frozen), the learning curves, the seven-year check and the report.
 
     python scripts/make_submission.py      (after run_all.py, run_history.py and make_report.py)
 """
@@ -28,9 +28,16 @@ for p in ("backtest", "forward"):
     mc_avg = {k: v["mean"] for k, v in mc.items() if isinstance(v, dict)}
     mc_avg.update({k: float(mc_csv[k].mean()) for k in mc_avg if k in mc_csv})
     mc_avg["loss_rate"] = 1 - mc_avg["win_rate"]   # metrics.py counts a breakeven trade as a loss, so loss = 1 - win
-    for agent, label, s in (("emotional", f"emotional trader, official run (seed {R['official_seed']})", per["emotional"]),
-                            ("mc", "emotional trader, average of 40 runs", mc_avg),
-                            ("twin", "disciplined twin (same entries, no emotions)", per["twin"])):
+    agents = [("emotional", f"emotional trader, official run (seed {R['official_seed']})", per["emotional"]),
+              ("mc", "emotional trader, average of 40 runs", mc_avg)]
+    if "monte_carlo_frozen" in per:   # forward test only: the same 40 runs with what they learned in the backtest frozen
+        fz = pd.read_csv(os.path.join(ROOT, "reports", f"monte_carlo_{p}_frozen.csv"))
+        fz_avg = {k: v["mean"] for k, v in per["monte_carlo_frozen"].items() if isinstance(v, dict)}
+        fz_avg.update({k: float(fz[k].mean()) for k in KEYS if k in fz})
+        fz_avg["loss_rate"] = 1 - fz_avg["win_rate"]
+        agents.append(("frozen", "emotional trader, average of 40 runs, learning frozen at the end of the backtest", fz_avg))
+    agents.append(("twin", "disciplined twin (same entries, no emotions)", per["twin"]))
+    for agent, label, s in agents:
         rows.append({"period": p, "agent": label, "start": per["start"], "end": per["end"], **{k: s.get(k) for k in KEYS}})
 stats = pd.DataFrame(rows)
 stats["win_rate"] = (stats.win_rate * 100).round(1); stats["loss_rate"] = (stats.loss_rate * 100).round(1)
@@ -61,6 +68,10 @@ shutil.copy(os.path.join(ROOT, "reports", "history_six_month_periods.csv"), os.p
 shutil.copy(os.path.join(ROOT, "reports", "figures", "history.png"), os.path.join(OUT, "seven_years_by_six_months.png"))
 shutil.copy(os.path.join(ROOT, "reports", "REPORT.pdf"), os.path.join(OUT, "TILT_report.pdf"))
 shutil.copy(os.path.join(ROOT, "reports", "retune_log.csv"), os.path.join(OUT, "retune_log.csv"))
+shutil.copy(os.path.join(ROOT, "reports", "tune_learning_log.csv"), os.path.join(OUT, "tune_learning_log.csv"))
+shutil.copy(os.path.join(ROOT, "reports", "monte_carlo_forward_frozen.csv"), os.path.join(OUT, "forty_runs_forward_learning_frozen.csv"))
+shutil.copy(os.path.join(ROOT, "reports", "learning_curves.csv"), os.path.join(OUT, "learning_curves.csv"))
+shutil.copy(os.path.join(ROOT, "reports", "figures", "learning.png"), os.path.join(OUT, "learning_curves.png"))
 E0 = AgentConfig().risk.start_equity
 for src, dst in (("TILT_writeup.pdf", "TILT_writeup.pdf"), ("figures/dashboard_forward_end.png", "dashboard_screenshot.png")):
     if os.path.exists(os.path.join(ROOT, "reports", src)):
@@ -71,10 +82,11 @@ open(os.path.join(OUT, "README.txt"), "w").write(f"""TILT - AI trading agent res
 Data: Serac's 7-year Databento ES file (1-second bars, Dec 26, 2019 - Dec 24, 2026). Simulated ${E0:,.0f} account.
 No commission or slippage.
 Backtest {B['start']} to {B['end']}; forward test {F['start']} to {F['end']} (the last 6 months).
-The agent was re-tuned on the backtest only (Dec 27, 2026). On Dec 28 its pain point was fixed to match
-Serac's rule (a pain exit never loses less than double the planned loss), and it was then re-tuned a second
-time on the backtest only. The forward window had been run before each change, so it is not fully blind
-(see the write-up).
+The agent learns its bad habits from its own trades: each run starts the backtest with no experience and
+learns how often to give in to each habit from how its past choices felt. How it learns was tuned on the
+backtest only (Dec 30, 2026); its plan and pain point come from the earlier rules-based version, also tuned
+on the backtest only. The forward window had been run for the four earlier versions, so it is not fully
+blind (see the write-up).
 
 TILT_writeup.pdf                  the write-up (start here)
 TILT_report.pdf                   full report with every chart and the decision log of the worst week
@@ -83,8 +95,13 @@ trades_<period>.csv               every trade of the official run (real traded p
 equity_curve_<period>.csv/.png    equity every 5 minutes (official run and twin); the chart also shows the 40 runs
 daily_pnl_<period>.csv            P/L, equity, trades and contracts per day
 forty_runs_<period>.csv           every metric for each of the 40 runs of the same agent
+forty_runs_forward_learning_frozen.csv  the same 40 forward runs with what they learned in the backtest frozen
+learning_curves.csv/.png          chance of giving in to each habit at a calm moment, day by day
+                                  (40-run average, 10th-90th percentile, official run)
 seven_years_by_six_months.csv/.png  the same agent in every six-month period of the 7 years (fresh ${E0:,.0f} account each)
-retune_log.csv                    every setting tried in both re-tunes and after the pain-point fix (backtest only; forward data never used)
+tune_learning_log.csv             every learning setting tried (backtest only; forward data never used)
+retune_log.csv                    every plan setting tried for the earlier rules-based version (backtest only)
+dashboard_screenshot.png          the replay dashboard at the end of the forward test
 """)
 shutil.make_archive(os.path.join(ROOT, "reports", "serac_submission"), "zip", OUT)
 print(stats[["period", "agent", "net_pnl", "avg_net_pnl_per_contract", "profit_factor", "win_pct", "peak_to_valley_drawdown",

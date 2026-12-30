@@ -113,6 +113,13 @@ select { border: 1px solid var(--line); background: var(--panel); color: var(--i
 .cost .track i { position: absolute; top: 0; bottom: 0; border-radius: 3px }
 .cost b { font: 500 12.5px var(--f-mono); text-align: right }
 .gap-note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0 }
+.learnp { margin-top: 12px }
+.learn { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 7px 22px }
+.lrow { display: grid; grid-template-columns: minmax(0, 1fr) 110px 74px; gap: 8px; align-items: center; font-size: 12.5px }
+.lrow .bar { height: 8px; background: var(--chip); border-radius: 4px; overflow: hidden }
+.lrow .bar i { display: block; height: 100%; border-radius: 4px; transition: width .3s }
+.lrow b { font: 500 12.5px var(--f-mono); text-align: right; white-space: nowrap }
+.lrow b small { color: var(--muted); font-weight: 400; margin-left: 4px }
 .tablewrap { overflow-x: auto }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px }
 th { text-align: left; font: 600 11px var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap }
@@ -131,7 +138,7 @@ td.num { text-align: right }
   <section class="top">
     <div class="brand">
       <h1>TILT &middot; the trader who makes human mistakes</h1>
-      <p>An AI agent trading E-mini S&amp;P 500 futures (ES) like an inexperienced day trader. It has a simple written plan, then fear, hope and ego get in the way. The blue line is its disciplined twin running the same entry with no emotions.</p>
+      <p>An AI agent trading E-mini S&amp;P 500 futures (ES) like an inexperienced day trader. It has a simple written plan, then fear, hope and ego get in the way, and it learns its bad habits from its own trades the way a beginner does. The blue line is its disciplined twin running the same entry with no emotions.</p>
     </div>
     <div class="seg" role="group" aria-label="Period">
       <button id="p-forward" aria-pressed="true">Forward test &middot; last 6 months</button>
@@ -220,6 +227,11 @@ td.num { text-align: right }
       </table></div>
     </div>
   </section>
+  <section class="panel learnp" id="learnp">
+    <header><h2>What it has learned so far</h2><span class="sub">chance it gives in at a calm moment &middot; <span id="learn-day">--</span></span></header>
+    <div class="learn" id="learn"></div>
+    <p class="gap-note">Nobody sets these chances. The trader starts the backtest with no experience and learns each habit from its own results, the way a beginner does: a loser that comes back after it moved the stop teaches it to move stops, and losses felt later hurt less than a loss taken now. In the moment, fear, hope, tilt and greed push each chance up or down. The arrow compares with the first day of this period.</p>
+  </section>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -236,7 +248,7 @@ const KIND = { plan_entry: "Entry", overconf_entry: "Overconfident entry", fomo_
   cut_winner: "Cut winner", hold_overnight: "Held overnight", stopped: "Stopped out", plan_exit_win: "Exit", plan_exit_loss: "Exit",
   came_back: "Loser came back", panic_exit: "Panic exit", risk_desk: "Liquidated", restricted: "Account restricted",
   mode_switch: "Switched system", target_widen: "Moved target", breakeven_exit: "Hoping for break-even", flip_entry: "Flipped, no signal", size_up: "Sized up", holding_loser: "Holding a loser", holding_winner: "Holding a winner",
-  missed: "Missed move", gap_overnight: "Overnight", rage_quit: "Rage quit" };
+  missed: "Missed move", gap_overnight: "Overnight", rage_quit: "Rage quit", lesson: "Lesson learned" };
 const METERS = [["conf", "Confidence"], ["fear", "Fear"], ["greed", "Greed / FOMO"], ["tilt", "Tilt"], ["hope", "Hope (denial)"], ["stress", "Drawdown stress"]];
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -430,7 +442,28 @@ function renderAll(full) {
     $("voice").innerHTML = `${esc(v.text)}<small>${v.t.slice(0, 16).replace("T", " ")} · ${KIND[v.kind] || v.kind}${(v.tags || []).length ? " · " + v.tags.map(x => LABEL[x] || x).join(", ") : ""}</small>`;
     $("conf").textContent = `confidence ${v.confidence}%`;
   }
-  renderCosts(); renderBlotter();
+  renderCosts(); renderBlotter(); renderLearn();
+}
+const LEARN_KEYS = ["drag0", "drag1", "drag2", "remove", "add", "overnight", "cut", "push", "extra", "size", "rev_same0", "rev_flip0", "rev_same1", "rev_flip1"];
+function learnedBefore(day) {   // what it knew going into `day`: the snapshot at the end of the last finished session
+  let snap = D.learn_start;
+  for (const d of D.days) { if (d.date >= day) break; if (d.learn) snap = d.learn; }
+  return snap;
+}
+function renderLearn() {
+  const box = $("learnp");
+  if (!D.learn_start) { box.hidden = true; return; }
+  box.hidden = false;
+  const day = S.day || S.bar.t.slice(0, 10);
+  if (day === S.learnDay) return;
+  S.learnDay = day;
+  const L = learnedBefore(day) || {}, L0 = D.learn_start, lab = D.habit_labels || {};
+  $("learn-day").textContent = `going into ${day}`;
+  $("learn").innerHTML = LEARN_KEYS.map(key => {
+    const v = L[key] ?? 0, dv = v - (L0[key] ?? 0), pct = Math.round(100 * v);
+    const arrow = Math.abs(dv) < 0.005 ? "" : `<small>${dv > 0 ? "&#9650;" : "&#9660;"}${Math.abs(Math.round(100 * dv))}</small>`;
+    return `<div class="lrow"><span>${esc(lab[key] || key)}</span><div class="bar"><i style="width:${pct}%;background:${v > 0.6 ? css("--loss") : css("--accent")}"></i></div><b>${pct}%${arrow}</b></div>`;
+  }).join("");
 }
 function renderCosts() {
   const keys = ["disposition", "loss_aversion", "fomo", "revenge", "overconfidence", "strategy_hopping", "risk_escalation", "other"];

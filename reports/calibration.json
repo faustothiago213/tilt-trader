@@ -1,210 +1,252 @@
 {
- "rule": "Pick the official seed for the character using ONLY in-sample data.\n\nRule (fixed before looking at the forward window): run 40 seeds at the default intensity on the\nbacktest period and choose the seed whose (net P&L, max drawdown) is closest to the median of both,\nmeasured in standard deviations. This picks the most *typical* path, not the luckiest one.",
- "seed": 39,
- "in_sample_pnl": -56475.0,
- "in_sample_max_dd": 63562.5,
- "median_pnl": -56068.75,
- "median_dd": 63475.0,
+ "rule": "Pick the official seed for the character using ONLY in-sample data.\n\nRule (fixed before looking at the forward window): run 40 seeds on the backtest period, each one a beginner who\nstarts with no experience and learns as it trades, and choose the seed whose (net P&L, max drawdown) is closest to\nthe median of both, measured in standard deviations. This picks the most *typical* path, not the luckiest one.",
+ "seed": 0,
+ "in_sample_pnl": -43787.5,
+ "in_sample_max_dd": 49187.5,
+ "in_sample_per_contract": -103.52,
+ "median_pnl": -43287.5,
+ "median_dd": 49487.5,
+ "mean_per_contract": -111.35,
  "all": [
   {
    "seed": 0,
-   "pnl": -43062.5,
-   "max_dd": 50587.5
+   "pnl": -43787.5,
+   "max_dd": 49187.5,
+   "per_contract": -103.52
   },
   {
    "seed": 1,
-   "pnl": -37362.5,
-   "max_dd": 59350.0
+   "pnl": -55462.5,
+   "max_dd": 59500.0,
+   "per_contract": -135.61
   },
   {
    "seed": 2,
-   "pnl": -31187.5,
-   "max_dd": 45362.5
+   "pnl": -63912.5,
+   "max_dd": 66012.5,
+   "per_contract": -152.17
   },
   {
    "seed": 3,
-   "pnl": -66987.5,
-   "max_dd": 74112.5
+   "pnl": -54887.5,
+   "max_dd": 59737.5,
+   "per_contract": -138.6
   },
   {
    "seed": 4,
-   "pnl": -75450.0,
-   "max_dd": 83600.0
+   "pnl": -52050.0,
+   "max_dd": 57650.0,
+   "per_contract": -122.47
   },
   {
    "seed": 5,
-   "pnl": -33237.5,
-   "max_dd": 40912.5
+   "pnl": -38625.0,
+   "max_dd": 44275.0,
+   "per_contract": -102.18
   },
   {
    "seed": 6,
-   "pnl": -64787.5,
-   "max_dd": 73087.5
+   "pnl": -56537.5,
+   "max_dd": 59875.0,
+   "per_contract": -141.34
   },
   {
    "seed": 7,
-   "pnl": -68762.5,
-   "max_dd": 78412.5
+   "pnl": -37425.0,
+   "max_dd": 41412.5,
+   "per_contract": -87.65
   },
   {
    "seed": 8,
-   "pnl": -75225.0,
-   "max_dd": 79512.5
+   "pnl": -45150.0,
+   "max_dd": 47512.5,
+   "per_contract": -119.13
   },
   {
    "seed": 9,
-   "pnl": -81387.5,
-   "max_dd": 95587.5
+   "pnl": -41725.0,
+   "max_dd": 45662.5,
+   "per_contract": -104.31
   },
   {
    "seed": 10,
-   "pnl": -51800.0,
-   "max_dd": 69312.5
+   "pnl": -32962.5,
+   "max_dd": 38687.5,
+   "per_contract": -76.66
   },
   {
    "seed": 11,
-   "pnl": -43737.5,
-   "max_dd": 48325.0
+   "pnl": -60075.0,
+   "max_dd": 65625.0,
+   "per_contract": -155.63
   },
   {
    "seed": 12,
-   "pnl": -53900.0,
-   "max_dd": 61887.5
+   "pnl": -41187.5,
+   "max_dd": 45662.5,
+   "per_contract": -95.78
   },
   {
    "seed": 13,
-   "pnl": -65662.5,
-   "max_dd": 82575.0
+   "pnl": -40100.0,
+   "max_dd": 43525.0,
+   "per_contract": -102.04
   },
   {
    "seed": 14,
-   "pnl": -63062.5,
-   "max_dd": 81812.5
+   "pnl": -38612.5,
+   "max_dd": 42850.0,
+   "per_contract": -98.75
   },
   {
    "seed": 15,
-   "pnl": -38962.5,
-   "max_dd": 44225.0
+   "pnl": -35725.0,
+   "max_dd": 41312.5,
+   "per_contract": -84.06
   },
   {
    "seed": 16,
-   "pnl": -56625.0,
-   "max_dd": 63387.5
+   "pnl": -54712.5,
+   "max_dd": 62575.0,
+   "per_contract": -134.76
   },
   {
    "seed": 17,
-   "pnl": -38962.5,
-   "max_dd": 55837.5
+   "pnl": -44587.5,
+   "max_dd": 53450.0,
+   "per_contract": -114.92
   },
   {
    "seed": 18,
-   "pnl": -45937.5,
-   "max_dd": 62900.0
+   "pnl": -39637.5,
+   "max_dd": 49800.0,
+   "per_contract": -101.12
   },
   {
    "seed": 19,
-   "pnl": -55437.5,
-   "max_dd": 60850.0
+   "pnl": -37300.0,
+   "max_dd": 44987.5,
+   "per_contract": -85.75
   },
   {
    "seed": 20,
-   "pnl": -80800.0,
-   "max_dd": 86925.0
+   "pnl": -44987.5,
+   "max_dd": 52775.0,
+   "per_contract": -109.46
   },
   {
    "seed": 21,
-   "pnl": -57900.0,
-   "max_dd": 68525.0
+   "pnl": -50300.0,
+   "max_dd": 54312.5,
+   "per_contract": -131.68
   },
   {
    "seed": 22,
-   "pnl": -46787.5,
-   "max_dd": 60025.0
+   "pnl": -36437.5,
+   "max_dd": 42625.0,
+   "per_contract": -93.43
   },
   {
    "seed": 23,
-   "pnl": -53150.0,
-   "max_dd": 63312.5
+   "pnl": -47125.0,
+   "max_dd": 51475.0,
+   "per_contract": -123.04
   },
   {
    "seed": 24,
-   "pnl": -31900.0,
-   "max_dd": 52787.5
+   "pnl": -45737.5,
+   "max_dd": 48800.0,
+   "per_contract": -119.11
   },
   {
    "seed": 25,
-   "pnl": -60700.0,
-   "max_dd": 69037.5
+   "pnl": -34950.0,
+   "max_dd": 43612.5,
+   "per_contract": -84.01
   },
   {
    "seed": 26,
-   "pnl": -29362.5,
-   "max_dd": 45162.5
+   "pnl": -32087.5,
+   "max_dd": 46200.0,
+   "per_contract": -81.03
   },
   {
    "seed": 27,
-   "pnl": -56450.0,
-   "max_dd": 62675.0
+   "pnl": -41225.0,
+   "max_dd": 44900.0,
+   "per_contract": -98.86
   },
   {
    "seed": 28,
-   "pnl": -47087.5,
-   "max_dd": 53450.0
+   "pnl": -48300.0,
+   "max_dd": 51350.0,
+   "per_contract": -125.45
   },
   {
    "seed": 29,
-   "pnl": -55687.5,
-   "max_dd": 66937.5
+   "pnl": -40900.0,
+   "max_dd": 44112.5,
+   "per_contract": -105.14
   },
   {
    "seed": 30,
-   "pnl": -75362.5,
-   "max_dd": 85062.5
+   "pnl": -44875.0,
+   "max_dd": 53925.0,
+   "per_contract": -114.77
   },
   {
    "seed": 31,
-   "pnl": -62325.0,
-   "max_dd": 67900.0
+   "pnl": -50525.0,
+   "max_dd": 52900.0,
+   "per_contract": -122.34
   },
   {
    "seed": 32,
-   "pnl": -44000.0,
-   "max_dd": 61050.0
+   "pnl": -39400.0,
+   "max_dd": 49787.5,
+   "per_contract": -91.84
   },
   {
    "seed": 33,
-   "pnl": -63650.0,
-   "max_dd": 69487.5
+   "pnl": -42787.5,
+   "max_dd": 49175.0,
+   "per_contract": -110.85
   },
   {
    "seed": 34,
-   "pnl": -33375.0,
-   "max_dd": 48812.5
+   "pnl": -41187.5,
+   "max_dd": 51450.0,
+   "per_contract": -100.95
   },
   {
    "seed": 35,
-   "pnl": -58212.5,
-   "max_dd": 65012.5
+   "pnl": -48712.5,
+   "max_dd": 51012.5,
+   "per_contract": -124.58
   },
   {
    "seed": 36,
-   "pnl": -72625.0,
-   "max_dd": 76200.0
+   "pnl": -48962.5,
+   "max_dd": 51012.5,
+   "per_contract": -127.18
   },
   {
    "seed": 37,
-   "pnl": -64075.0,
-   "max_dd": 67762.5
+   "pnl": -36612.5,
+   "max_dd": 45487.5,
+   "per_contract": -84.95
   },
   {
    "seed": 38,
-   "pnl": -36700.0,
-   "max_dd": 52850.0
+   "pnl": -42712.5,
+   "max_dd": 45250.0,
+   "per_contract": -103.17
   },
   {
    "seed": 39,
-   "pnl": -56475.0,
-   "max_dd": 63562.5
+   "pnl": -57337.5,
+   "max_dd": 61012.5,
+   "per_contract": -145.53
   }
  ]
 }

@@ -17,7 +17,6 @@ class Psyche:
     tilt: float = 0.0         # anger, need to "get it back"
     hope: float = 0.0         # denial while holding a loser
     stress: float = 0.0       # account drawdown pressure
-    habit: float = 0.0        # learned (reinforced) habit of refusing to take losses
     win_streak: int = 0
     loss_streak: int = 0
     mode: str = "plan"

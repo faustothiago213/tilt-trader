@@ -1,0 +1,210 @@
+{
+ "rule": "Pick the official seed for the character using ONLY in-sample data.\n\nRule (fixed before looking at the forward window): run 40 seeds at the default intensity on the\nbacktest period and choose the seed whose (net P&L, max drawdown) is closest to the median of both,\nmeasured in standard deviations. This picks the most *typical* path, not the luckiest one.",
+ "seed": 39,
+ "in_sample_pnl": -56475.0,
+ "in_sample_max_dd": 63562.5,
+ "median_pnl": -56068.75,
+ "median_dd": 63475.0,
+ "all": [
+  {
+   "seed": 0,
+   "pnl": -43062.5,
+   "max_dd": 50587.5
+  },
+  {
+   "seed": 1,
+   "pnl": -37362.5,
+   "max_dd": 59350.0
+  },
+  {
+   "seed": 2,
+   "pnl": -31187.5,
+   "max_dd": 45362.5
+  },
+  {
+   "seed": 3,
+   "pnl": -66987.5,
+   "max_dd": 74112.5
+  },
+  {
+   "seed": 4,
+   "pnl": -75450.0,
+   "max_dd": 83600.0
+  },
+  {
+   "seed": 5,
+   "pnl": -33237.5,
+   "max_dd": 40912.5
+  },
+  {
+   "seed": 6,
+   "pnl": -64787.5,
+   "max_dd": 73087.5
+  },
+  {
+   "seed": 7,
+   "pnl": -68762.5,
+   "max_dd": 78412.5
+  },
+  {
+   "seed": 8,
+   "pnl": -75225.0,
+   "max_dd": 79512.5
+  },
+  {
+   "seed": 9,
+   "pnl": -81387.5,
+   "max_dd": 95587.5
+  },
+  {
+   "seed": 10,
+   "pnl": -51800.0,
+   "max_dd": 69312.5
+  },
+  {
+   "seed": 11,
+   "pnl": -43737.5,
+   "max_dd": 48325.0
+  },
+  {
+   "seed": 12,
+   "pnl": -53900.0,
+   "max_dd": 61887.5
+  },
+  {
+   "seed": 13,
+   "pnl": -65662.5,
+   "max_dd": 82575.0
+  },
+  {
+   "seed": 14,
+   "pnl": -63062.5,
+   "max_dd": 81812.5
+  },
+  {
+   "seed": 15,
+   "pnl": -38962.5,
+   "max_dd": 44225.0
+  },
+  {
+   "seed": 16,
+   "pnl": -56625.0,
+   "max_dd": 63387.5
+  },
+  {
+   "seed": 17,
+   "pnl": -38962.5,
+   "max_dd": 55837.5
+  },
+  {
+   "seed": 18,
+   "pnl": -45937.5,
+   "max_dd": 62900.0
+  },
+  {
+   "seed": 19,
+   "pnl": -55437.5,
+   "max_dd": 60850.0
+  },
+  {
+   "seed": 20,
+   "pnl": -80800.0,
+   "max_dd": 86925.0
+  },
+  {
+   "seed": 21,
+   "pnl": -57900.0,
+   "max_dd": 68525.0
+  },
+  {
+   "seed": 22,
+   "pnl": -46787.5,
+   "max_dd": 60025.0
+  },
+  {
+   "seed": 23,
+   "pnl": -53150.0,
+   "max_dd": 63312.5
+  },
+  {
+   "seed": 24,
+   "pnl": -31900.0,
+   "max_dd": 52787.5
+  },
+  {
+   "seed": 25,
+   "pnl": -60700.0,
+   "max_dd": 69037.5
+  },
+  {
+   "seed": 26,
+   "pnl": -29362.5,
+   "max_dd": 45162.5
+  },
+  {
+   "seed": 27,
+   "pnl": -56450.0,
+   "max_dd": 62675.0
+  },
+  {
+   "seed": 28,
+   "pnl": -47087.5,
+   "max_dd": 53450.0
+  },
+  {
+   "seed": 29,
+   "pnl": -55687.5,
+   "max_dd": 66937.5
+  },
+  {
+   "seed": 30,
+   "pnl": -75362.5,
+   "max_dd": 85062.5
+  },
+  {
+   "seed": 31,
+   "pnl": -62325.0,
+   "max_dd": 67900.0
+  },
+  {
+   "seed": 32,
+   "pnl": -44000.0,
+   "max_dd": 61050.0
+  },
+  {
+   "seed": 33,
+   "pnl": -63650.0,
+   "max_dd": 69487.5
+  },
+  {
+   "seed": 34,
+   "pnl": -33375.0,
+   "max_dd": 48812.5
+  },
+  {
+   "seed": 35,
+   "pnl": -58212.5,
+   "max_dd": 65012.5
+  },
+  {
+   "seed": 36,
+   "pnl": -72625.0,
+   "max_dd": 76200.0
+  },
+  {
+   "seed": 37,
+   "pnl": -64075.0,
+   "max_dd": 67762.5
+  },
+  {
+   "seed": 38,
+   "pnl": -36700.0,
+   "max_dd": 52850.0
+  },
+  {
+   "seed": 39,
+   "pnl": -56475.0,
+   "max_dd": 63562.5
+  }
+ ]
+}

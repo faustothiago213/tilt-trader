@@ -1,4 +1,4 @@
-"""All tunable parameters in one place. Bias intensities are 0..1 (0 = bias switched off).
+"""All tunable parameters in one place.
 
 Serac challenge rules (Nov 3 email) and Tyson Jensen's changes (Dec 20) that these defaults encode:
   * one simple, always-consistent entry rule (the signal doesn't matter; what happens after entry does)
@@ -8,19 +8,12 @@ Serac challenge rules (Nov 3 email) and Tyson Jensen's changes (Dec 20) that the
   * up to 2 ES contracts at a time, usually 1
   * no daily loss limit (more data if it keeps trading)
   * no slippage or commission (Serac applies costs on their side)
-  * backtest 1.5 years, then forward-test the last 6 months once with no optimization
+  * backtest 1.5 years, then forward-test the last 6 months with no optimization
 
-Re-tuned on Dec 27, 2026 at the user's request, on the backtest window only (scripts/retune.py, log in
-reports/retune_log.csv): entry window 09:35-11:00, stop 0.20 x daily ATR, drag_base 0.70, add_p 1.00.
-Each change had to move both halves of the backtest the same way. Bias intensities were not changed.
-
-Rule fix on Dec 28, 2026 (audit against Serac's Nov 3 email, "it may exit with double, triple, or much more than
-planned"): the pain point never falls below 2x the planned loss. Before, fear could pull it down to about 1.2x.
-
-Second re-tune on Dec 28, 2026 at the user's request (the fix had taken the backtest to -$68.77 per contract, short of
-Tyson's $100): again on the backtest window only, with fresh tuning seeds (1300-1899), keeping a change only if both
-halves lost more. Kept: fear pulls the pain point all the way to 2x when the trader is most afraid (pain_fear_pull
-0.35 -> 1.0, still never below 2x), initial stop 0.17 x daily ATR (was 0.20), winners cut from +0.15R (was +0.25R).
+History. Until Dec 28, 2026 every habit had a hand-set chance (re-tuned twice on the backtest, Dec 27 and Dec 28, with
+the pain point fixed in between so it never falls below 2x). On Dec 30, 2026, at the user's request, those hand-set
+chances were replaced by learning (learner.py, LearnConfig): the trader now learns how often to give in to each habit
+from its own trades. The entry rule, the 7-12 point brackets and the pain point carry over unchanged.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
@@ -61,22 +54,14 @@ class PlanConfig:
     flatten_bar: int = 76             # decision at the close of the 15:50 bar -> flat by 15:55
     base_contracts: int = 1           # usually 1 contract
     max_plan_trades_per_day: int = 2
-    # emotional reactions once in a trade
-    drag_base: float = 0.70           # base chance of dragging the stop when price touches it (was 0.45)
+    # pain point and the levels at which a habit is even on offer (how often it gives in is learned, see LearnConfig)
     pain_min_r: float = 2.0           # pain point: the loss (in multiples of planned risk) at which it dumps the trade;
                                       # never below double the planned loss (Serac: "double, triple, or much more")
     pain_max_r: float = 3.4
     pain_fear_pull: float = 1.0       # how strongly fear pulls the pain point down toward pain_min_r (1.0: at full fear it
-                                      # dumps at exactly 2x; was 0.35)
-    breakeven_p: float = 0.00         # chance per bar of switching to "just get me out at break-even" after a deep drawdown
-    cut_min_r: float = 0.15           # cuts winners short once the open profit reaches this many R (was 0.25)
-    cut_base: float = 0.10            # base chance per 5-minute bar of grabbing that small profit (fear and losses add to it)
-    add_p: float = 1.00               # averaging-down propensity (the usual source of a 2nd contract; was 0.60)
-    add_at_r: float = 0.8             # averages down once the trade is this many R underwater
-    size_up_p: float = 0.08           # chance an emotion actually adds the second contract when it pushes for one
-    revenge_double_p: float = 0.2     # chance a revenge trade is doubled
-    revenge_flip: float = 0.5         # chance an ordinary revenge trade reverses direction
-    panic_flip: float = 0.85          # after a pain exit it usually jumps the other way, no signal
+                                      # dumps at exactly 2x)
+    cut_min_r: float = 0.15           # a winner is "grabbable" once the open profit reaches this many R
+    add_at_r: float = 0.8             # averaging down is on offer each time the loss grows by another 0.8R
     max_revenge_per_day: int = 2
 
 
@@ -97,16 +82,16 @@ class RiskDeskConfig:
 
 @dataclass
 class BiasConfig:
-    """The character for Serac's run. FOMO chasing and strategy hopping are off because Serac asks for one
-    consistent entry signal. Holding losers and cutting winners run at full strength; revenge trading and
-    overconfidence show up regularly but not on every trade; risk escalation is light. Chosen on the backtest only."""
-    loss_aversion: float = 1.0
-    disposition: float = 1.0
+    """Which habits the trader can learn: 1 = on (how often it gives in is learned from its own trades), 0 = off
+    (it always follows the plan there). FOMO chasing and strategy hopping stay off because Serac asks for one
+    consistent entry signal. The ablation switches one habit off at a time; the disciplined twin has them all off."""
+    loss_aversion: float = 1.0        # drag / pull the stop, average down, hold overnight
+    disposition: float = 1.0          # grab a small profit before the target
     fomo: float = 0.0
-    revenge: float = 0.5
-    overconfidence: float = 0.5
+    revenge: float = 1.0              # jump back in after a loss (same way or the other way)
+    overconfidence: float = 1.0       # push the target, take a third trade, double up when confident
     strategy_hopping: float = 0.0
-    risk_escalation: float = 0.25
+    risk_escalation: float = 1.0      # double up when deep in a drawdown
 
     @classmethod
     def disciplined(cls):
@@ -124,9 +109,32 @@ class BiasConfig:
 
 
 @dataclass
+class LearnConfig:
+    """How the trader learns its habits (see learner.py). The prospect-theory numbers are the published ones."""
+    pt_lambda: float = 2.25           # losses feel 2.25x as strong as gains (Tversky & Kahneman 1992)
+    pt_alpha: float = 0.88            # gains flatten out (a sure small gain beats a gamble for a bigger one)
+    pt_beta: float = 0.88             # losses flatten out (a gamble beats a sure loss)
+    pt_scale: float = 100.0           # one felt unit = how winning $100 feels
+    present_bias: float = 0.55        # a result felt later counts 0.55x one felt now (quasi-hyperbolic beta, Laibson 1997;
+                                      # published estimates run from about 0.4 to 0.9; a beginner sits at the impulsive end)
+    eta_confirm: float = 0.30         # learning rate when a result says its choice was right
+    eta_disconfirm: float = 0.15      # ... and when it says the choice was wrong (confirmation bias, Palminteri et al. 2017)
+    temperature: float = 0.75         # how inconsistent its choices are, in felt units
+    prior: float = 0.0                # where every learned value starts: no experience yet
+    discipline: float = 1.5           # constant pull of the written plan, in felt units (it knows the rules)
+    mood: float = 2.0                 # how far fear, hope, tilt, greed and confidence can push a choice, in felt units
+    capitulation: float = 1.5         # after a pain exit: "I was wrong, it's going the other way" (pull to flip, felt units)
+    attention_cut: float = 0.75       # chance per 5-minute bar that it even thinks about grabbing an open profit
+    # present_bias, temperature, discipline, mood, capitulation and attention_cut were tuned on the backtest only
+    # (scripts/tune_learning.py, 9,256 backtest runs on tuning seeds 1000-1199; reports/tune_learning_log.csv)
+    frozen: bool = False              # True = stop learning (checks the forward test with only what it knew at the start)
+
+
+@dataclass
 class AgentConfig:
     plan: PlanConfig = field(default_factory=PlanConfig)
     risk: RiskDeskConfig = field(default_factory=RiskDeskConfig)
     bias: BiasConfig = field(default_factory=BiasConfig)
+    learn: LearnConfig = field(default_factory=LearnConfig)
     seed: int = 7
     name: str = "emotional"
